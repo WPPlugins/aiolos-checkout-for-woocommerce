@@ -1,0 +1,24 @@
+<wpml-config>
+	<!-- Texts the shop owner types, translatable with WPML String Translation or Polylang. -->
+	<admin-texts>
+		<key name="acw_settings">
+			<key name="header_text"/>
+			<key name="below_button_text"/>
+			<key name="trust_items"/>
+			<key name="side_cart_trust"/>
+			<key name="reward_label"/>
+			<key name="upsells_title"/>
+			<key name="badges_items">
+				<key name="*">
+					<key name="title"/>
+					<key name="subtitle"/>
+				</key>
+			</key>
+			<key name="reward_tiers">
+				<key name="*">
+					<key name="label"/>
+				</key>
+			</key>
+		</key>
+	</admin-texts>
+</wpml-config>
