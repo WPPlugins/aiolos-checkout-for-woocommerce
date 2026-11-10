@@ -16,11 +16,30 @@ $aiolos_rows = array(
 	'address' => array( __( 'Ship to', 'aiolos-checkout-for-woocommerce' ), 'details' ),
 	'method'  => array( __( 'Method', 'aiolos-checkout-for-woocommerce' ), 'shipping' ),
 );
+
+/**
+ * Filters the rows of a step's recap (what the customer entered on earlier steps).
+ *
+ * @since 1.6.0
+ *
+ * @param string[] $rows        Row keys shown, in order (contact, address, method).
+ * @param array    $definitions Row key => [ label, step its "Change" button opens ]; add one for a new row.
+ */
+$rows = (array) apply_filters( 'aiolos_recap_rows', (array) $rows, $aiolos_rows );
+
+/**
+ * Filters the labels and "Change" targets of the recap rows.
+ *
+ * @since 1.6.0
+ *
+ * @param array $definitions Row key => [ label, step key ].
+ */
+$aiolos_rows = (array) apply_filters( 'aiolos_recap_row_definitions', $aiolos_rows );
 ?>
 <dl class="acw-recap">
 	<?php
 	foreach ( $rows as $aiolos_row ) :
-		if ( ! isset( $aiolos_rows[ $aiolos_row ] ) ) {
+		if ( ! is_string( $aiolos_row ) || ! isset( $aiolos_rows[ $aiolos_row ][1] ) ) {
 			continue;
 		}
 		?>

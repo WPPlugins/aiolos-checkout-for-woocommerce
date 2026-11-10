@@ -32,6 +32,12 @@ if ( $aiolos_cart->needs_shipping() && $aiolos_cart->show_shipping() && WC()->cu
 }
 // A chosen rate says what shipping costs; the reward bar only says free shipping is available.
 $aiolos_free_ship = null !== $aiolos_ship ? $aiolos_ship <= 0 : Rewards::free_shipping_unlocked();
+// Shipping left out of the total until it is known.
+$aiolos_ship_out = null === $aiolos_ship && ! $aiolos_free_ship;
+
+// Prices shown without tax: the tax is its own row, so the lines add up to the total.
+$aiolos_ex_tax = wc_tax_enabled() && ! $aiolos_cart->display_prices_including_tax();
+$aiolos_tax    = $aiolos_ex_tax ? (float) $aiolos_cart->get_total_tax() - ( $aiolos_ship_out ? (float) $aiolos_cart->get_shipping_tax() : 0 ) : 0;
 ?>
 <div class="acw-sc__foot">
 	<table class="acw-sc__totals">
@@ -78,26 +84,25 @@ $aiolos_free_ship = null !== $aiolos_ship ? $aiolos_ship <= 0 : Rewards::free_sh
 					</td>
 				</tr>
 			<?php endif; ?>
+			<?php if ( $aiolos_tax > 0 ) : ?>
+				<tr class="acw-sc__tax">
+					<th scope="row"><?php echo esc_html( WC()->countries->tax_or_vat() ); ?></th>
+					<td><?php echo wp_kses_post( wc_price( $aiolos_tax ) ); ?></td>
+				</tr>
+			<?php endif; ?>
 			<tr class="acw-sc__total">
-				<th scope="row"><?php esc_html_e( 'Total', 'aiolos-checkout-for-woocommerce' ); ?></th>
-				<td><?php echo wp_kses_post( wc_price( (float) $aiolos_cart->get_total( 'edit' ) - ( null === $aiolos_ship && ! $aiolos_free_ship ? (float) $aiolos_cart->get_shipping_total() + (float) $aiolos_cart->get_shipping_tax() : 0 ) ) ); ?></td>
+				<th scope="row"><?php echo $aiolos_ex_tax ? esc_html__( 'Estimated total', 'aiolos-checkout-for-woocommerce' ) : esc_html__( 'Total', 'aiolos-checkout-for-woocommerce' ); ?></th>
+				<td><?php echo wp_kses_post( wc_price( (float) $aiolos_cart->get_total( 'edit' ) - ( $aiolos_ship_out ? (float) $aiolos_cart->get_shipping_total() + (float) $aiolos_cart->get_shipping_tax() : 0 ) ) ); ?></td>
 			</tr>
 		</tbody>
 	</table>
-	<?php if ( $aiolos_coupon_box ) : ?>
-		<details class="acw-sc__coupon" data-acw-sc-coupon>
-			<summary><?php esc_html_e( 'Add a discount code', 'aiolos-checkout-for-woocommerce' ); ?></summary>
-			<div class="acw-sc__coupon-row">
-				<label class="acw-visually-hidden" for="acw-sc-coupon-code"><?php esc_html_e( 'Discount code', 'aiolos-checkout-for-woocommerce' ); ?></label>
-				<input type="text" id="acw-sc-coupon-code" class="acw-sc__coupon-input" placeholder="<?php esc_attr_e( 'Discount code', 'aiolos-checkout-for-woocommerce' ); ?>" autocomplete="off" autocapitalize="characters" spellcheck="false">
-				<button type="button" class="acw-sc-button acw-sc__coupon-apply" data-acw-sc-apply-coupon><?php esc_html_e( 'Apply', 'aiolos-checkout-for-woocommerce' ); ?></button>
-			</div>
-		</details>
-	<?php endif; ?>
-
 	<p class="acw-sc__note">
 		<?php
-		$aiolos_note = wc_tax_enabled() && ! $aiolos_cart->display_prices_including_tax() ? __( 'Taxes calculated at checkout.', 'aiolos-checkout-for-woocommerce' ) : __( 'Taxes included.', 'aiolos-checkout-for-woocommerce' );
+		if ( $aiolos_ex_tax ) {
+			$aiolos_note = $aiolos_tax > 0 ? __( 'Final taxes calculated at checkout.', 'aiolos-checkout-for-woocommerce' ) : __( 'Taxes calculated at checkout.', 'aiolos-checkout-for-woocommerce' );
+		} else {
+			$aiolos_note = __( 'Taxes included.', 'aiolos-checkout-for-woocommerce' );
+		}
 		if ( wc_coupons_enabled() && ! $aiolos_coupon_box ) {
 			$aiolos_note .= ' ' . __( 'Discounts are applied automatically.', 'aiolos-checkout-for-woocommerce' );
 		}
@@ -112,6 +117,16 @@ $aiolos_free_ship = null !== $aiolos_ship ? $aiolos_ship <= 0 : Rewards::free_sh
 		echo esc_html( apply_filters( 'aiolos_side_cart_note', $aiolos_note ) );
 		?>
 	</p>
+	<?php if ( $aiolos_coupon_box ) : ?>
+		<details class="acw-sc__coupon" data-acw-sc-coupon>
+			<summary><?php esc_html_e( 'Add a discount code', 'aiolos-checkout-for-woocommerce' ); ?></summary>
+			<div class="acw-sc__coupon-row">
+				<label class="acw-visually-hidden" for="acw-sc-coupon-code"><?php esc_html_e( 'Discount code', 'aiolos-checkout-for-woocommerce' ); ?></label>
+				<input type="text" id="acw-sc-coupon-code" class="acw-sc__coupon-input" placeholder="<?php esc_attr_e( 'Discount code', 'aiolos-checkout-for-woocommerce' ); ?>" autocomplete="off" autocapitalize="characters" spellcheck="false">
+				<button type="button" class="acw-sc-button acw-sc__coupon-apply" data-acw-sc-apply-coupon><?php esc_html_e( 'Apply', 'aiolos-checkout-for-woocommerce' ); ?></button>
+			</div>
+		</details>
+	<?php endif; ?>
 
 	<a class="acw-sc-button acw-sc-button--primary acw-sc-button--checkout" href="<?php echo esc_url( wc_get_checkout_url() ); ?>">
 		<?php esc_html_e( 'Checkout', 'aiolos-checkout-for-woocommerce' ); ?>
@@ -120,6 +135,9 @@ $aiolos_free_ship = null !== $aiolos_ship ? $aiolos_ship <= 0 : Rewards::free_sh
 
 	<div class="acw-sc__express">
 		<?php
+		// Payment plugins' mini cart buttons (PayPal, Apple Pay, Google Pay…).
+		SideCart::express_buttons();
+
 		/**
 		 * Fires under the side cart's Checkout button: a place for express payment buttons.
 		 *
@@ -128,6 +146,12 @@ $aiolos_free_ship = null !== $aiolos_ship ? $aiolos_ship <= 0 : Rewards::free_sh
 		do_action( 'aiolos_side_cart_after_checkout_button' );
 		?>
 	</div>
+
+	<?php if ( Settings::enabled( 'side_cart_continue' ) ) : ?>
+		<a class="acw-sc-button acw-sc-button--secondary acw-sc-button--continue" href="<?php echo esc_url( apply_filters( 'woocommerce_return_to_shop_redirect', wc_get_page_permalink( 'shop' ) ) ); // phpcs:ignore WooCommerce.Commenting.CommentHooks.MissingHookComment ?>" data-acw-sc-close>
+			<?php esc_html_e( 'Continue shopping', 'aiolos-checkout-for-woocommerce' ); ?>
+		</a>
+	<?php endif; ?>
 
 	<?php if ( $trust ) : ?>
 		<ul class="acw-sc__trust">

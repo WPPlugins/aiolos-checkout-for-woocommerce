@@ -2,8 +2,9 @@
  * Aiolos side cart.
  *
  * The panel's content is a WooCommerce cart fragment fetched with POST requests (never cached).
- * Listens to WooCommerce's own `added_to_cart` event, so archive "Add to cart" buttons, blocks
- * and other plugins that use it open the cart too.
+ * Listens to WooCommerce's own `added_to_cart` event and the block themes' native
+ * `wc-blocks_added_to_cart`, so archive "Add to cart" buttons, blocks and other plugins that use
+ * them open the cart too.
  */
 ( function ( $, settings ) {
 	'use strict';
@@ -19,10 +20,22 @@
 	}
 	const panel = root.querySelector( '.acw-sc__panel' );
 	const i18n = settings.i18n || {};
+	const reducedMotion = window.matchMedia ? window.matchMedia( '(prefers-reduced-motion: reduce)' ) : { matches: false };
 	let loaded = false;
 	let lastFocus = null;
 	let busy = 0;
 	let toastTimer = null;
+	// Set while this script dispatches the blocks' event itself (it must not answer its own call).
+	let selfDispatch = false;
+	// When the last addition was handled: one add can arrive as both the jQuery and the native event.
+	let lastAdd = 0;
+	// The items (key => quantity and name) the panel showed last, to tell what an addition added.
+	let known = null;
+	// When the panel's content last came from the server: older content is fetched again on open
+	// (the cart may have changed in another tab, through the Store API or a block).
+	let fetchedAt = 0;
+	// Set while this script applies fragments itself.
+	let applying = false;
 
 	const endpoint = ( name ) => String( settings.ajaxUrl ).replace( '%%endpoint%%', name );
 	const content = () => root.querySelector( '.acw-sc-content' );
@@ -39,24 +52,51 @@
 		} );
 		loaded = true;
 		fromCache = false;
+		fetchedAt = Date.now();
 		const count = parseInt( data.count, 10 );
-		updateFab( isNaN( count ) ? null : count );
+		updateCount( isNaN( count ) ? null : count );
+		known = snapshot();
 		saveCache( data );
-		$body.trigger( 'wc_fragments_refreshed' ).trigger( 'aiolos_side_cart_updated', [ data ] );
+		applying = true;
+		try {
+			$body.trigger( 'wc_fragments_refreshed' ).trigger( 'aiolos_side_cart_updated', [ data ] );
+		} finally {
+			applying = false;
+		}
 		// Cart and mini cart blocks refresh themselves on this event.
-		document.body.dispatchEvent( new window.Event( 'wc-blocks_added_to_cart' ) );
+		selfDispatch = true;
+		try {
+			document.body.dispatchEvent( new window.Event( 'wc-blocks_added_to_cart' ) );
+		} catch ( err ) {
+		} finally {
+			selfDispatch = false;
+		}
+		markTriggers();
 	}
 
-	function updateFab( count ) {
-		const fab = document.querySelector( '.acw-sc-fab' );
-		if ( ! fab ) {
-			return;
-		}
+	// The count on the floating button and the cart icons, and their spoken label.
+	function updateCount( count ) {
+		const el = content();
 		if ( null === count ) {
-			const el = content();
-			count = el ? parseInt( el.getAttribute( 'data-count' ) || '0', 10 ) : 0;
+			count = el ? parseInt( el.getAttribute( 'data-count' ) || '0', 10 ) || 0 : 0;
 		}
-		fab.hidden = ! count;
+		let label = el && el.getAttribute( 'data-label' );
+		if ( ! label || String( count ) !== el.getAttribute( 'data-count' ) ) {
+			label = count ? i18n.openCart : i18n.openCart0;
+		}
+		document.querySelectorAll( '.acw-sc-count' ).forEach( ( badge ) => {
+			badge.textContent = String( count );
+			badge.setAttribute( 'data-count', String( count ) );
+		} );
+		document.querySelectorAll( '.acw-sc-fab, .acw-cart-link' ).forEach( ( button ) => {
+			if ( label ) {
+				button.setAttribute( 'aria-label', label );
+			}
+		} );
+		const fab = document.querySelector( '.acw-sc-fab' );
+		if ( fab ) {
+			fab.hidden = ! count && ! settings.buttonEmpty;
+		}
 		liftFab();
 	}
 
@@ -64,7 +104,7 @@
 	// cookie banners): the button sits above them instead of covering them.
 	function liftFab() {
 		const fab = document.querySelector( '.acw-sc-fab' );
-		if ( ! fab || fab.hidden || ! document.elementsFromPoint ) {
+		if ( ! fab || fab.hidden || ! fab.offsetWidth || ! document.elementsFromPoint ) {
 			return;
 		}
 		const rect = fab.getBoundingClientRect();
@@ -161,7 +201,7 @@
 	function saveCache( data ) {
 		try {
 			const fragments = {};
-			[ 'div.acw-sc-content', 'span.acw-sc-count' ].forEach( ( key ) => {
+			[ 'div.acw-sc-content', 'span.acw-sc-count', 'span.acw-cart-link__total' ].forEach( ( key ) => {
 				if ( data.fragments && data.fragments[ key ] ) {
 					fragments[ key ] = data.fragments[ key ];
 				}
@@ -175,7 +215,8 @@
 			const stored = JSON.parse( window.sessionStorage.getItem( CACHE ) || 'null' );
 			if ( stored && stored.key === cacheKey() && Date.now() - stored.time < 10 * 60 * 1000 ) {
 				$.each( stored.fragments || {}, ( selector, html ) => $( selector ).replaceWith( html ) );
-				updateFab( parseInt( stored.count, 10 ) || 0 );
+				updateCount( parseInt( stored.count, 10 ) || 0 );
+				known = snapshot();
 				loaded = true;
 				fromCache = true;
 				return true;
@@ -199,26 +240,36 @@
 		);
 	}
 
+	// Everything that opens the side cart says whether it is open.
+	function setExpanded( expanded ) {
+		document.querySelectorAll( '[aria-controls="acw-side-cart"]' ).forEach( ( el ) => {
+			el.setAttribute( 'aria-expanded', expanded ? 'true' : 'false' );
+		} );
+	}
+
 	function open() {
 		if ( root.classList.contains( 'is-open' ) ) {
 			return;
 		}
 		lastFocus = document.activeElement;
 		root.hidden = false;
+		panel.style.transform = '';
 		const scrollbar = window.innerWidth - document.documentElement.clientWidth;
 		document.documentElement.style.setProperty( '--acw-scrollbar', scrollbar + 'px' );
+		document.documentElement.classList.toggle( 'acw-sc-gutter', scrollbar > 0 );
 		document.documentElement.classList.add( 'acw-sc-locked' );
 		window.requestAnimationFrame( () => {
 			root.classList.add( 'is-open' );
 			panel.focus( { preventScroll: true } );
 		} );
-		if ( ! loaded || fromCache ) {
+		if ( ! loaded || fromCache || Date.now() - fetchedAt > 3000 ) {
 			refresh();
 		}
 		// The phone's Back button closes the cart instead of leaving the page.
 		try {
 			window.history.pushState( Object.assign( {}, window.history.state, { aiolosSideCart: true } ), '' );
 		} catch ( err ) {}
+		setExpanded( true );
 		$body.trigger( 'aiolos_side_cart_opened' );
 	}
 
@@ -231,15 +282,17 @@
 			return;
 		}
 		root.classList.remove( 'is-open' );
-		document.documentElement.classList.remove( 'acw-sc-locked' );
+		document.documentElement.classList.remove( 'acw-sc-locked', 'acw-sc-gutter' );
 		window.setTimeout( () => {
 			if ( ! root.classList.contains( 'is-open' ) ) {
 				root.hidden = true;
+				panel.style.transform = '';
 			}
 		}, 320 );
 		if ( lastFocus && lastFocus.focus ) {
 			lastFocus.focus( { preventScroll: true } );
 		}
+		setExpanded( false );
 		$body.trigger( 'aiolos_side_cart_closed' );
 	}
 
@@ -266,6 +319,90 @@
 		toastTimer = window.setTimeout( () => el.classList.remove( 'is-visible' ), action ? 6000 : 4000 );
 	}
 
+	/* ------------------------------------------------------------------ additions */
+
+	// Items shown now: key => { qty, name }.
+	function snapshot() {
+		const items = {};
+		root.querySelectorAll( '.acw-sc-item[data-key]' ).forEach( ( item ) => {
+			const name = item.querySelector( '.acw-sc-item__name' );
+			items[ item.getAttribute( 'data-key' ) ] = {
+				qty: parseFloat( item.getAttribute( 'data-qty' ) || '0' ) || 0,
+				name: name ? name.textContent.replace( /\s+/g, ' ' ).trim() : '',
+			};
+		} );
+		return items;
+	}
+
+	// The name of what was just added: the one item that is new or grew, else the button's product.
+	function addedName( before, button ) {
+		const now = snapshot();
+		const grown = Object.keys( now ).filter( ( key ) => ! before[ key ] || now[ key ].qty > before[ key ].qty );
+		if ( 1 === grown.length && now[ grown[ 0 ] ].name ) {
+			return now[ grown[ 0 ] ].name;
+		}
+		const el = button && button.jquery ? button[ 0 ] : button;
+		if ( el && el.getAttribute ) {
+			const name = el.getAttribute( 'data-product_name' );
+			if ( name ) {
+				return name;
+			}
+			const product = el.closest && el.closest( '.product' );
+			const title = product && product.querySelector( '.product_title' );
+			if ( title ) {
+				return title.textContent.trim();
+			}
+		}
+		return '';
+	}
+
+	// Screen readers hear what was added, also while the side cart stays closed.
+	function announce( name ) {
+		const live = document.querySelector( '.acw-sc-live' );
+		if ( ! live ) {
+			return;
+		}
+		live.textContent = '';
+		window.setTimeout( () => {
+			live.textContent = name ? String( i18n.added ).replace( '%s', name ) : i18n.addedSome;
+		}, 60 );
+	}
+
+	// The floating button (and cart icons) move to say "added" when the cart does not open.
+	function attention() {
+		const kind = settings.shake ? 'is-shake' : 'is-bump';
+		document.querySelectorAll( '.acw-sc-fab:not([hidden]), .acw-cart-link' ).forEach( ( el ) => {
+			el.classList.remove( 'is-shake', 'is-bump' );
+			void el.offsetWidth; // Restarts the animation.
+			el.classList.add( kind );
+			window.setTimeout( () => el.classList.remove( kind ), reducedMotion.matches ? 1600 : 900 );
+		} );
+	}
+
+	function handleAdded( fragments, hash, button ) {
+		// The same addition reported a second time (jQuery and native events).
+		if ( Date.now() - lastAdd < 1000 ) {
+			if ( fragments && fragments[ 'div.acw-sc-content' ] ) {
+				applyFragments( { fragments, cart_hash: hash } );
+			}
+			return;
+		}
+		lastAdd = Date.now();
+		const before = known || {};
+		const done = () => announce( addedName( before, button ) );
+		if ( fragments && fragments[ 'div.acw-sc-content' ] ) {
+			applyFragments( { fragments, cart_hash: hash } );
+			done();
+		} else {
+			refresh().done( done );
+		}
+		if ( settings.openOnAdd ) {
+			open();
+		} else {
+			attention();
+		}
+	}
+
 	/* ------------------------------------------------------------------ cart changes */
 
 	const pending = {};
@@ -287,12 +424,48 @@
 		}, 350 );
 	}
 
+	// The item's quantity rules (from woocommerce_quantity_input_args): steps of `step`, at least
+	// `data-min`, at most `max`; `min` is 0 when the item may be removed.
+	function rules( input ) {
+		const num = ( value, fallback ) => {
+			const parsed = parseFloat( value );
+			return isNaN( parsed ) ? fallback : parsed;
+		};
+		const step = num( input.getAttribute( 'step' ), 1 ) || 1;
+		return { step, floor: num( input.getAttribute( 'min' ), 0 ), min: num( input.getAttribute( 'data-min' ), 0 ), max: num( input.getAttribute( 'max' ), 0 ) };
+	}
+
+	function snap( input, value ) {
+		const r = rules( input );
+		if ( value <= 0 || value < r.floor ) {
+			return r.floor;
+		}
+		const base = r.min > 0 ? r.min : 0;
+		value = base + Math.round( ( value - base ) / r.step ) * r.step;
+		if ( r.min > 0 && value < r.min ) {
+			value = r.min; // A typed quantity under the minimum (the − button removes instead).
+		}
+		if ( r.max > 0 && value > r.max ) {
+			value = base + Math.floor( ( r.max - base ) / r.step + 1e-9 ) * r.step;
+		}
+		return Math.max( r.floor, Math.round( value * 1000 ) / 1000 );
+	}
+
 	$( root ).on( 'click', '[data-acw-qty]', function () {
 		const item = this.closest( '.acw-sc-item' );
 		const input = item.querySelector( '.acw-qty__input' );
-		const max = parseInt( input.getAttribute( 'max' ) || '0', 10 );
-		let value = ( parseInt( input.value, 10 ) || 0 ) + parseInt( this.getAttribute( 'data-acw-qty' ), 10 );
-		value = Math.max( 0, max ? Math.min( max, value ) : value );
+		const r = rules( input );
+		const current = parseFloat( input.value ) || 0;
+		const direction = parseInt( this.getAttribute( 'data-acw-qty' ), 10 );
+		let value = current + direction * r.step;
+		// One step down from the minimum removes the item (when it may be removed).
+		if ( direction < 0 && r.min > 0 && value < r.min ) {
+			value = 0;
+		}
+		value = snap( input, value );
+		if ( value === current ) {
+			return;
+		}
 		input.value = value;
 		if ( 0 === value ) {
 			item.classList.add( 'is-removing' );
@@ -302,7 +475,8 @@
 
 	$( root ).on( 'change', '.acw-qty__input', function () {
 		const item = this.closest( '.acw-sc-item' );
-		const value = Math.max( 0, parseInt( this.value, 10 ) || 0 );
+		const value = snap( this, Math.max( 0, parseFloat( this.value ) || 0 ) );
+		this.value = value;
 		setQuantity( item.getAttribute( 'data-key' ), value );
 	} );
 
@@ -391,37 +565,204 @@
 		open();
 	} );
 
-	// The theme's cart links open the side cart instead of the cart page.
-	let triggers = String( settings.triggers || '' );
-	try {
-		document.querySelector( triggers || 'acw-none' );
-	} catch ( err ) {
-		triggers = ''; // An invalid selector in the settings must not stop the side cart.
-	}
-	if ( triggers ) {
-		$( document ).on( 'click', triggers, function ( e ) {
-			if ( e.ctrlKey || e.metaKey || e.shiftKey || 1 < e.which ) {
-				return;
+	/* ------------------------------------------------------------------ triggers */
+
+	// The theme's cart links, cart icons ([aiolos_cart], .acw-open-cart) and the Mini-Cart block
+	// open the side cart instead of the cart page or another drawer. Each selector is checked on
+	// its own: one a browser cannot read does not stop the others.
+	const triggers = ( Array.isArray( settings.triggers ) ? settings.triggers : String( settings.triggers || '' ).split( ',' ) )
+		.map( ( selector ) => String( selector ).trim() )
+		.filter( ( selector ) => {
+			if ( ! selector ) {
+				return false;
 			}
-			e.preventDefault();
-			open();
-		} );
+			try {
+				document.querySelector( selector );
+				return true;
+			} catch ( err ) {
+				return false;
+			}
+		} )
+		.join( ', ' );
+	// Always the side cart, wherever these link to.
+	const ALWAYS = '.acw-open-cart, .acw-open-cart > a, [data-acw-sc-open]';
+
+	const pathOf = ( url ) => {
+		try {
+			const parsed = new URL( url, window.location.href );
+			return parsed.host + parsed.pathname.replace( /\/+$/, '' );
+		} catch ( err ) {
+			return '';
+		}
+	};
+	const cartPath = settings.cartUrl ? pathOf( settings.cartUrl ) : '';
+
+	// A link that leads somewhere else than the cart page (a "Checkout" button with the same
+	// class) stays a link.
+	function leadsElsewhere( el ) {
+		if ( el.matches( ALWAYS ) ) {
+			return false;
+		}
+		const link = el.closest( 'a[href]' );
+		const href = link ? String( link.getAttribute( 'href' ) || '' ).trim() : '';
+		if ( ! href || /^(#|javascript:)/i.test( href ) ) {
+			return false;
+		}
+		return ! cartPath || pathOf( link.href ) !== cartPath;
 	}
 
-	// WooCommerce's AJAX add to cart (archives, blocks, other plugins).
-	$body.on( 'added_to_cart', ( e, fragments, hash ) => {
-		if ( fragments && fragments[ 'div.acw-sc-content' ] ) {
-			applyFragments( { fragments, cart_hash: hash } );
-		} else {
-			refresh();
+	function findTrigger( target ) {
+		if ( ! triggers || ! target || ! target.closest || root.contains( target ) ) {
+			return null;
 		}
-		if ( settings.openOnAdd ) {
-			open();
+		const el = target.closest( triggers );
+		return el && ! leadsElsewhere( el ) ? el : null;
+	}
+
+	// Capture phase, before the theme's or the block's own handlers: they would open a second drawer.
+	window.addEventListener( 'click', ( e ) => {
+		if ( 0 !== e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey ) {
+			return;
+		}
+		const el = findTrigger( e.target instanceof window.Element ? e.target : e.target && e.target.parentElement );
+		if ( ! el ) {
+			return;
+		}
+		e.preventDefault();
+		e.stopImmediatePropagation();
+		open();
+	}, true );
+
+	// Triggers tell assistive technology what they open.
+	function markTriggers() {
+		if ( ! triggers ) {
+			return;
+		}
+		let found;
+		try {
+			found = document.querySelectorAll( triggers );
+		} catch ( err ) {
+			return;
+		}
+		const expanded = root.classList.contains( 'is-open' ) ? 'true' : 'false';
+		found.forEach( ( el ) => {
+			if ( root.contains( el ) || leadsElsewhere( el ) || el.hasAttribute( 'aria-controls' ) ) {
+				return;
+			}
+			el.setAttribute( 'aria-controls', 'acw-side-cart' );
+			el.setAttribute( 'aria-haspopup', 'dialog' );
+			el.setAttribute( 'aria-expanded', expanded );
+		} );
+	}
+	$body.on( 'wc_fragments_loaded wc_fragments_refreshed', markTriggers );
+	window.addEventListener( 'load', markTriggers );
+
+	/* ------------------------------------------------------------------ events */
+
+	// WooCommerce's AJAX add to cart (archives, other plugins, this script's product form).
+	$body.on( 'added_to_cart', ( e, fragments, hash, button ) => handleAdded( fragments, hash, button ) );
+
+	// Block themes: the Product Button and Add to Cart blocks only send the native event.
+	document.body.addEventListener( 'wc-blocks_added_to_cart', () => {
+		if ( ! selfDispatch ) {
+			handleAdded( null, null, null );
 		}
 	} );
+	document.body.addEventListener( 'wc-blocks_removed_from_cart', () => {
+		if ( ! selfDispatch ) {
+			refresh();
+		}
+	} );
+
 	$body.on( 'removed_from_cart wc_cart_emptied', () => refresh() );
+
+	// Another script redrew the panel from its own answer (Pro's order bumps): keep the count, the
+	// tab's copy and the known items in step with it.
+	$body.on( 'aiolos_side_cart_updated', ( e, data ) => {
+		if ( applying || ! data || ! data.fragments || ! data.fragments[ 'div.acw-sc-content' ] ) {
+			return;
+		}
+		fetchedAt = Date.now();
+		const count = parseInt( data.count, 10 );
+		updateCount( isNaN( count ) ? null : count );
+		known = snapshot();
+		saveCache( data );
+	} );
+
+	// Back to a tab left open: the cart may have changed elsewhere.
+	document.addEventListener( 'visibilitychange', () => {
+		if ( 'visible' === document.visibilityState && root.classList.contains( 'is-open' ) && Date.now() - fetchedAt > 3000 ) {
+			refresh();
+		}
+	} );
 	$body.on( 'aiolos_side_cart_open', open );
 	$body.on( 'aiolos_side_cart_close', close );
+
+	/* ------------------------------------------------------------------ swipe to close */
+
+	// Phones (the panel is a bottom sheet there): pull it down to close, from the header or from
+	// the list once it is scrolled to the top. Sideways swipes (cross-sells) are left alone.
+	const sheet = window.matchMedia ? window.matchMedia( '(max-width: 560px)' ) : { matches: false };
+	let drag = null;
+
+	panel.addEventListener( 'touchstart', ( e ) => {
+		drag = null;
+		if ( ! sheet.matches || 1 !== e.touches.length || ! root.classList.contains( 'is-open' ) ) {
+			return;
+		}
+		const target = e.target instanceof window.Element ? e.target : null;
+		if ( ! target || target.closest( 'input, textarea, select, .acw-qty, .acw-sc__toast' ) ) {
+			return;
+		}
+		const scroller = target.closest( '.acw-sc__scroll' );
+		if ( scroller && scroller.scrollTop > 0 ) {
+			return;
+		}
+		drag = { x: e.touches[ 0 ].clientX, y: e.touches[ 0 ].clientY, dy: 0, time: Date.now(), active: false };
+	}, { passive: true } );
+
+	panel.addEventListener( 'touchmove', ( e ) => {
+		if ( ! drag ) {
+			return;
+		}
+		const dx = e.touches[ 0 ].clientX - drag.x;
+		const dy = e.touches[ 0 ].clientY - drag.y;
+		if ( ! drag.active ) {
+			if ( Math.abs( dx ) < 8 && Math.abs( dy ) < 8 ) {
+				return;
+			}
+			if ( dy <= 0 || Math.abs( dx ) > Math.abs( dy ) ) {
+				drag = null; // Scrolling up or sideways.
+				return;
+			}
+			drag.active = true;
+			drag.time = Date.now();
+			panel.classList.add( 'is-dragging' );
+		}
+		drag.dy = Math.max( 0, dy );
+		panel.style.transform = 'translateY(' + drag.dy + 'px)';
+		if ( e.cancelable ) {
+			e.preventDefault();
+		}
+	}, { passive: false } );
+
+	function endDrag() {
+		const done = drag;
+		drag = null;
+		if ( ! done || ! done.active ) {
+			return;
+		}
+		panel.classList.remove( 'is-dragging' );
+		const speed = done.dy / Math.max( 1, Date.now() - done.time );
+		if ( done.dy > Math.min( 140, panel.offsetHeight * 0.25 ) || ( speed > 0.6 && done.dy > 30 ) ) {
+			panel.style.transform = 'translateY(100%)';
+			close();
+		} else {
+			panel.style.transform = '';
+		}
+	}
+	panel.addEventListener( 'touchend', endDrag );
+	panel.addEventListener( 'touchcancel', endDrag );
 
 	/* ------------------------------------------------------------------ product page */
 
@@ -531,10 +872,12 @@
 			}
 		} else {
 			clearCache();
-			updateFab( 0 );
+			known = {};
+			updateCount( 0 );
 		}
 	}
 	sync();
+	markTriggers();
 
 	// Back/forward cache: the page comes back as it was, the cart may not have.
 	window.addEventListener( 'pageshow', ( e ) => {
@@ -578,8 +921,27 @@
 		} );
 	}() );
 
-	// After a non-AJAX add to cart (redirect back to the product), open the cart once.
-	if ( settings.openOnAdd && settings.justAdded ) {
+	// A link to #acw-cart (menus, banners, e-mails) opens the side cart.
+	function openFromHash() {
+		if ( '#acw-cart' !== window.location.hash ) {
+			return;
+		}
+		try {
+			window.history.replaceState( window.history.state, '', window.location.href.split( '#' )[ 0 ] );
+		} catch ( err ) {}
 		open();
+	}
+	window.addEventListener( 'hashchange', openFromHash );
+
+	// After a non-AJAX add to cart (redirect back to the product), open the cart once.
+	if ( settings.justAdded ) {
+		if ( settings.openOnAdd ) {
+			open();
+		} else {
+			window.setTimeout( attention, 400 );
+			announce( '' );
+		}
+	} else {
+		openFromHash();
 	}
 }( jQuery, window.aiolosSideCart ) );

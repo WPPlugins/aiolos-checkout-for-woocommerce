@@ -16,6 +16,7 @@
  */
 
 use AiolosCheckout\Checkout\Checkout;
+use AiolosCheckout\Settings;
 use AiolosCheckout\Template;
 
 defined( 'ABSPATH' ) || exit;
@@ -32,9 +33,21 @@ if ( isset( $steps['shipping'] ) ) {
 }
 ?>
 <section class="acw-step" data-step="payment" id="acw-step-payment" aria-labelledby="acw-payment-heading">
+	<?php
+	/**
+	 * Fires at the top of the Payment step.
+	 *
+	 * @since 1.6.0
+	 */
+	do_action( 'aiolos_step_payment_top' );
+	Checkout::slot( 'before_payment' );
+	?>
 	<?php Template::render( 'checkout/recap', array( 'rows' => $aiolos_rows ) ); ?>
 
-	<?php if ( 'shipping' === $mode ) : ?>
+	<?php if ( 'shipping' === $mode && Checkout::billing_address_hidden() ) : ?>
+		<?php // Nothing to pay and no billing address asked: the name comes from the shipping address. ?>
+		<input type="hidden" name="aiolos_billing_same" value="1">
+	<?php elseif ( 'shipping' === $mode ) : ?>
 		<div class="acw-section">
 			<h2 class="acw-heading"><?php esc_html_e( 'Billing address', 'aiolos-checkout-for-woocommerce' ); ?></h2>
 			<ul class="acw-options acw-options--billing">
@@ -52,11 +65,9 @@ if ( isset( $steps['shipping'] ) ) {
 						<span class="acw-option__text"><span class="acw-option__title"><?php esc_html_e( 'Use a different billing address', 'aiolos-checkout-for-woocommerce' ); ?></span></span>
 					</label>
 					<div class="woocommerce-billing-fields acw-option__extra" data-acw-billing<?php echo $aiolos_same ? ' hidden' : ''; ?>>
-						<?php do_action( 'woocommerce_before_checkout_billing_form', $checkout ); // phpcs:ignore WooCommerce.Commenting.CommentHooks.MissingHookComment ?>
 						<div class="woocommerce-billing-fields__field-wrapper acw-fields">
 							<?php Checkout::render_fields( 'billing', Checkout::billing_address_keys() ); ?>
 						</div>
-						<?php do_action( 'woocommerce_after_checkout_billing_form', $checkout ); // phpcs:ignore WooCommerce.Commenting.CommentHooks.MissingHookComment ?>
 					</div>
 				</li>
 			</ul>
@@ -66,6 +77,19 @@ if ( isset( $steps['shipping'] ) ) {
 	<div class="acw-section acw-payment">
 		<h2 class="acw-heading" id="acw-payment-heading"><?php esc_html_e( 'Payment', 'aiolos-checkout-for-woocommerce' ); ?></h2>
 		<p class="acw-hint acw-hint--top"><?php esc_html_e( 'All transactions are secure and encrypted.', 'aiolos-checkout-for-woocommerce' ); ?></p>
+
+		<?php
+		if ( Settings::enabled( 'mobile_coupon' ) ) {
+			// Phones: the summary (and its discount field) is folded, so the field is offered here too.
+			Template::render(
+				'checkout/coupon',
+				array(
+					'aiolos_coupon_id'    => 'acw-coupon-code-mobile',
+					'aiolos_coupon_class' => 'acw-coupon--mobile',
+				)
+			);
+		}
+		?>
 
 		<?php do_action( 'woocommerce_checkout_before_order_review_heading' ); // phpcs:ignore WooCommerce.Commenting.CommentHooks.MissingHookComment ?>
 		<?php do_action( 'woocommerce_checkout_before_order_review' ); // phpcs:ignore WooCommerce.Commenting.CommentHooks.MissingHookComment ?>
@@ -82,4 +106,13 @@ if ( isset( $steps['shipping'] ) ) {
 			</button>
 		</div>
 	<?php endif; ?>
+	<?php
+	/**
+	 * Fires at the bottom of the Payment step.
+	 *
+	 * @since 1.6.0
+	 */
+	do_action( 'aiolos_step_payment_bottom' );
+	Checkout::slot( 'after_payment' );
+	?>
 </section>

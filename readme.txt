@@ -4,7 +4,7 @@ Tags: checkout, side cart, woocommerce checkout, cart drawer, multi-step checkou
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.5.3
+Stable tag: 1.6.0
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -26,6 +26,9 @@ https://www.youtube.com/watch?v=MwENRrlLu0E
 * **Express checkout area.** Apple Pay, Google Pay and PayPal buttons from your gateways show at the top, and only when a gateway actually shows one.
 * **The address is asked once.** Billing is "same as shipping" unless the customer says otherwise; one phone number fills both.
 * **Errors where they belong.** Inline validation on each step; an error from WooCommerce or a gateway takes the customer to the field to fix, even on an earlier step.
+* **Addresses of every country.** Field order and labels follow WooCommerce's address format per country (ZIP and State in the US, Postcode and County in the UK, Eircode in Ireland), with a separate house number where the number follows the street (Netherlands, Germany and others). Postcodes and phone numbers are checked as they are typed, for the EU, UK, US, Canada, Australia and New Zealand.
+* **Nothing typed is lost.** Fields are kept when the page is reloaded or the customer comes back from another tab.
+* **Simple extra fields.** Up to 10 text, checkbox or dropdown fields, saved with the order and shown in the admin, emails and My Account.
 * **Pickup points.** Lockers and pickup points of courier plugins (BOX NOW, ACS, DPD and others) show under their shipping rate and are checked before the payment step.
 * **Fields from other plugins** (VAT number, invoice type, gift message, consent boxes) appear in the right step and keep their values.
 * **Back from a payment page** (a cancelled card or bank payment): the customer returns to the step they were on, with everything filled in.
@@ -50,6 +53,13 @@ https://www.youtube.com/watch?v=MwENRrlLu0E
 * Free shipping progress bar computed exactly like WooCommerce's free shipping method (minimum amount, before or after coupons, coupon requirements).
 * Opens from your theme's cart icon: the cart links of popular themes and page builders are recognized, and you can add your own (CSS selectors).
 * Safe with page caches: the cart is always fetched fresh, never from a cached page.
+* Express payment buttons (Apple Pay, Google Pay, PayPal) inside the side cart.
+* A floating cart button you can style: icon, colors, size, position and devices; a [aiolos_cart] shortcode and block for your header.
+
+= Setup and tools =
+
+* A "Start here" guide, a test mode for admins only, and an admin bar link to view the shop without the plugin.
+* Export, import and reset of the settings, a Health check that names known theme and plugin issues, and copyable system info for support.
 
 = Works with =
 
@@ -129,6 +139,25 @@ This plugin connects to aiolosweb.com, the site of its author, to show news abou
 
 == Changelog ==
 
+= 1.6.0 =
+* New: addresses follow each country's format (field order, ZIP/State, County, Eircode), with a separate house number field where the number follows the street.
+* New: postcode and phone checks for the EU, UK, US, Canada, Australia and New Zealand, shown as the customer types.
+* New: typed fields survive a reload; a failed connection while placing the order says so and asks the customer to check for a charge before trying again.
+* New: the shipping step is skipped when there is a single shipping rate; free shipping is chosen by itself when it becomes available.
+* New: options for order notes, sticky summary, label position, highlighted countries, store policies (opened in a window) and footer text; header and footer scripts for analytics.
+* New: simple extra checkout fields, content slots for developers, and the "order pay" page in the checkout's design.
+* New: side cart express payment buttons, a configurable floating cart button, a [aiolos_cart] shortcode and block, swipe to close on phones, and quantity rules (minimum, maximum, step) from the product.
+* New: Start here guide, view-without-the-plugin link in the admin bar, settings export/import/reset, Health check, system info and settings search.
+* Improved: compatibility with themes and plugins by keeping WooCommerce's own markup and hooks: other plugins' pickup point and delivery date fields move to the shipping step, duplicate payment sections are prevented, and lazy loading, page builder CSS and optimizers are handled.
+* Fixed: on sites whose own CSS resets every button (transparent background, no padding), the checkout and side cart buttons lost their look; the plugin's styles now win over such resets.
+* Fixed: where a site does not load select2.css, the country and state fields showed twice; the dropdown now works with the plugin's own styles.
+* Fixed: when another plugin swaps WooCommerce's order summary template, the summary showed WooCommerce's table with a second set of shipping choices; the checkout's own summary is always used.
+* Fixed: payment methods without a description no longer show an empty box.
+* Changed: the floating cart button is a white card with the bag and the item count; it shows while the cart has items.
+* Changed: the order summary starts collapsed on phones, with its total in the bar.
+* Changed: the side cart's tax note sits right under the total.
+* Changed: without a logo in the settings, the checkout uses the site's logo (theme, block theme or Elementor), and otherwise the shop's name alone.
+
 = 1.5.3 =
 * Changed: the one-time move of settings from versions before 1.5.0 touches only this plugin's own options.
 * Changed: quantities sent by the checkout and the side cart are sanitized before WooCommerce reads them.
@@ -189,6 +218,9 @@ This plugin connects to aiolosweb.com, the site of its author, to show news abou
 * New: Greek translation.
 
 == Upgrade Notice ==
+
+= 1.6.0 =
+Checkout for every country (address formats, postcode and phone checks), many new options and tools, and wider theme and plugin compatibility. If you use Aiolos Checkout Pro, update it to 1.6.0 too.
 
 = 1.5.0 =
 Internal names renamed to the "aiolos" prefix (settings are kept). If you use Aiolos Checkout Pro, update it to 1.5.0 too.

@@ -42,9 +42,21 @@ final class SideCart {
 
 		// "Redirect to the cart page after adding" would send customers away before the side cart
 		// can open; while the side cart opens on add, adding stays on the page.
-		if ( Settings::enabled( 'side_cart_open_on_add' ) ) {
-			add_filter( 'pre_option_woocommerce_cart_redirect_after_add', array( self::class, 'no' ), 20 );
+		if ( Settings::enabled( 'side_cart_open_on_add' ) || Settings::enabled( 'side_cart_shake' ) ) {
+			add_filter( 'pre_option_woocommerce_cart_redirect_after_add', array( self::class, 'no_redirect' ), 20 );
 		}
+
+		// Shop and category pages add without reloading, so the side cart can show what was added;
+		// the "added to your cart" notice would repeat what the side cart shows.
+		if ( Settings::enabled( 'side_cart_force_ajax' ) ) {
+			add_filter( 'pre_option_woocommerce_enable_ajax_add_to_cart', array( self::class, 'ajax_add_to_cart' ), 20 );
+			if ( Settings::enabled( 'side_cart_open_on_add' ) || Settings::enabled( 'side_cart_shake' ) ) {
+				add_filter( 'wc_add_to_cart_message_html', array( self::class, 'added_message' ), 20 );
+			}
+		}
+
+		// WooCommerce's Mini-Cart block opens its own drawer on add: one drawer is enough.
+		add_filter( 'render_block_data', array( self::class, 'mini_cart_block_data' ) );
 
 		// A product page form posted to aiolos_sc_add is added to the cart by WooCommerce's own
 		// form handler (wp_loaded), which then must not redirect.
@@ -62,6 +74,63 @@ final class SideCart {
 	}
 
 	/**
+	 * "Redirect to the cart page after adding" off, except for a shop manager viewing the store
+	 * without Aiolos Checkout.
+	 *
+	 * @param mixed $pre Value so far (false: read the option).
+	 * @return mixed
+	 */
+	public static function no_redirect( $pre ) {
+		return self::bypassed() ? $pre : 'no';
+	}
+
+	/**
+	 * WooCommerce's AJAX add to cart on, on the front end only (its settings screen keeps
+	 * showing the saved choice).
+	 *
+	 * @param mixed $pre Value so far (false: read the option).
+	 * @return mixed
+	 */
+	public static function ajax_add_to_cart( $pre ) {
+		if ( ( is_admin() && ! wp_doing_ajax() ) || self::bypassed() ) {
+			return $pre;
+		}
+		return 'yes';
+	}
+
+	/**
+	 * No "added to your cart" notice: the side cart opens or its button moves instead.
+	 *
+	 * @param mixed $message Notice HTML.
+	 * @return mixed
+	 */
+	public static function added_message( $message ) {
+		return self::bypassed() ? $message : '';
+	}
+
+	/**
+	 * The Mini-Cart block keeps its button (which opens the side cart) but not its own drawer
+	 * on add.
+	 *
+	 * @param array $block Parsed block.
+	 * @return array
+	 */
+	public static function mini_cart_block_data( $block ) {
+		if ( is_array( $block ) && 'woocommerce/mini-cart' === ( $block['blockName'] ?? '' ) && ! is_admin() && self::visible() ) {
+			$block['attrs']                       = isset( $block['attrs'] ) && is_array( $block['attrs'] ) ? $block['attrs'] : array();
+			$block['attrs']['addToCartBehaviour'] = 'none';
+		}
+		return $block;
+	}
+
+	/**
+	 * Whether the current shop manager chose to see the store without Aiolos Checkout.
+	 */
+	public static function bypassed(): bool {
+		return class_exists( '\AiolosCheckout\Tools\Bypass' ) && is_callable( array( '\AiolosCheckout\Tools\Bypass', 'active' ) ) && \AiolosCheckout\Tools\Bypass::active();
+	}
+
+	/**
 	 * Whether this request is the side cart's add-to-cart.
 	 */
 	private static function is_ajax_add(): bool {
@@ -72,7 +141,7 @@ final class SideCart {
 	 * Whether the side cart shows on this page.
 	 */
 	public static function visible(): bool {
-		$visible = ! ( function_exists( 'is_cart' ) && is_cart() ) && ! ( function_exists( 'is_checkout' ) && is_checkout() ) && ! Checkout::active() && ! self::in_builder_preview();
+		$visible = ! self::bypassed() && ! ( function_exists( 'is_cart' ) && is_cart() ) && ! ( function_exists( 'is_checkout' ) && is_checkout() ) && ! Checkout::active() && ! self::in_builder_preview();
 
 		/**
 		 * Filters whether the side cart is on this page.
@@ -107,28 +176,113 @@ final class SideCart {
 			return;
 		}
 		wp_enqueue_style( 'aiolos-side-cart', Plugin::asset( 'css/side-cart.css' ), array(), Plugin::asset_version( 'css/side-cart.css' ) );
-		wp_add_inline_style( 'aiolos-side-cart', wp_strip_all_tags( Checkout::css_variables() ) );
+		wp_add_inline_style( 'aiolos-side-cart', wp_strip_all_tags( Checkout::css_variables() . self::button_css() ) );
 		wp_enqueue_script( 'aiolos-side-cart', Plugin::asset( 'js/side-cart.js' ), array( 'jquery' ), Plugin::asset_version( 'js/side-cart.js' ), true );
 		wp_localize_script(
 			'aiolos-side-cart',
 			'aiolosSideCart',
 			array(
 				'ajaxUrl'     => \WC_AJAX::get_endpoint( '%%endpoint%%' ),
-				'openOnAdd'   => Settings::enabled( 'side_cart_open_on_add' ),
+				'openOnAdd'   => Settings::enabled( 'side_cart_open_on_add' ) && ! Settings::enabled( 'side_cart_shake' ),
+				'shake'       => Settings::enabled( 'side_cart_shake' ),
+				'buttonEmpty' => Settings::enabled( 'side_cart_button_empty' ),
 				'ajaxSingle'  => Settings::enabled( 'side_cart_ajax_single' ),
-				'triggers'    => (string) Settings::get( 'side_cart_triggers' ),
+				'triggers'    => self::triggers(),
+				'cartUrl'     => wc_get_cart_url(),
 				'couponParam' => Settings::enabled( 'coupon_links' ) ? \AiolosCheckout\Cart\CouponLink::PARAM : '',
 				// A product added by a normal (non-AJAX) form post during this request.
 				'justAdded'   => did_action( 'woocommerce_add_to_cart' ) > 0 && ! wp_doing_ajax(),
 				'i18n'        => array(
-					'error'   => __( 'Something went wrong. Please try again.', 'aiolos-checkout-for-woocommerce' ),
+					'error'     => __( 'Something went wrong. Please try again.', 'aiolos-checkout-for-woocommerce' ),
 					/* translators: %s: product name */
-					'removed' => __( '%s was removed.', 'aiolos-checkout-for-woocommerce' ),
-					'undo'    => __( 'Undo', 'aiolos-checkout-for-woocommerce' ),
-					'coupon'  => __( 'Enter a discount code.', 'aiolos-checkout-for-woocommerce' ),
+					'removed'   => __( '%s was removed.', 'aiolos-checkout-for-woocommerce' ),
+					'undo'      => __( 'Undo', 'aiolos-checkout-for-woocommerce' ),
+					'coupon'    => __( 'Enter a discount code.', 'aiolos-checkout-for-woocommerce' ),
+					/* translators: %s: product name */
+					'added'     => __( 'Added: %s', 'aiolos-checkout-for-woocommerce' ),
+					'addedSome' => __( 'Added to your cart.', 'aiolos-checkout-for-woocommerce' ),
+					'openCart'  => __( 'Open cart', 'aiolos-checkout-for-woocommerce' ),
+					'openCart0' => CartButton::label( 0 ),
 				),
 			)
 		);
+	}
+
+	/**
+	 * The selectors of links and buttons that open the side cart, each one on its own (the
+	 * script skips one a browser cannot read instead of all of them).
+	 *
+	 * @return string[]
+	 */
+	public static function triggers(): array {
+		$selectors = array(
+			'.acw-open-cart',
+			'.acw-open-cart > a',
+			'.wc-block-mini-cart__button',
+			// Links to the cart page only (the script checks where they go).
+			'a.added_to_cart',
+			'a.wc-forward',
+		);
+		$selectors = array_merge( $selectors, self::split_selectors( (string) Settings::get( 'side_cart_triggers' ) ) );
+
+		/**
+		 * Filters the CSS selectors of elements that open the side cart. A matching link to another
+		 * page than the cart (a "Checkout" link, for example) keeps working as a link.
+		 *
+		 * @since 1.6.0
+		 *
+		 * @param string[] $selectors Selectors.
+		 */
+		$selectors = (array) apply_filters( 'aiolos_side_cart_triggers', $selectors );
+
+		$clean = array();
+		foreach ( $selectors as $selector ) {
+			$selector = is_string( $selector ) ? trim( wp_strip_all_tags( $selector ) ) : '';
+			if ( '' !== $selector && strlen( $selector ) < 300 ) {
+				$clean[] = $selector;
+			}
+		}
+		return array_values( array_unique( $clean ) );
+	}
+
+	/**
+	 * A selector list split at its top-level commas (`:is(a, b)` stays whole).
+	 *
+	 * @param string $selectors Selectors.
+	 * @return string[]
+	 */
+	private static function split_selectors( string $selectors ): array {
+		$parts = array();
+		$depth = 0;
+		$part  = '';
+		$len   = strlen( $selectors );
+		for ( $i = 0; $i < $len; $i++ ) {
+			$char = $selectors[ $i ];
+			if ( '(' === $char || '[' === $char ) {
+				++$depth;
+			} elseif ( ( ')' === $char || ']' === $char ) && $depth > 0 ) {
+				--$depth;
+			} elseif ( ',' === $char && 0 === $depth ) {
+				$parts[] = trim( $part );
+				$part    = '';
+				continue;
+			}
+			$part .= $char;
+		}
+		$parts[] = trim( $part );
+		return array_values( array_filter( $parts, 'strlen' ) );
+	}
+
+	/**
+	 * The floating button's colors, size and place.
+	 */
+	private static function button_css(): string {
+		$color = sanitize_hex_color( (string) Settings::get( 'side_cart_button_color' ) );
+		$bg    = sanitize_hex_color( (string) Settings::get( 'side_cart_button_bg' ) );
+		$size  = min( 64, max( 18, absint( Settings::get( 'side_cart_button_size', 34 ) ) ) );
+		$x     = min( 200, absint( Settings::get( 'side_cart_button_x', 20 ) ) );
+		$y     = min( 300, absint( Settings::get( 'side_cart_button_y', 20 ) ) );
+		return ':root{--acw-fab-color:' . ( $color ? $color : '#111827' ) . ';--acw-fab-bg:' . ( $bg ? $bg : '#ffffff' ) . ';--acw-fab-icon:' . $size . 'px;--acw-fab-x:' . $x . 'px;--acw-fab-y:' . $y . 'px;}';
 	}
 
 	/**
@@ -138,7 +292,56 @@ final class SideCart {
 		if ( ! self::visible() ) {
 			return;
 		}
-		Template::render( 'side-cart/shell', array( 'button' => (string) Settings::get( 'side_cart_button' ) ) );
+
+		// Payment plugins load their mini cart buttons' scripts on this hook. Fired once, out of
+		// sight, unless the theme printed a mini cart already.
+		if ( Settings::enabled( 'side_cart_express' ) && ! did_action( 'woocommerce_before_mini_cart' ) ) {
+			echo '<div class="acw-sc-hooks" hidden>';
+			/** This action is documented in woocommerce/templates/cart/mini-cart.php */
+			do_action( 'woocommerce_before_mini_cart' );
+			echo '</div>';
+		}
+
+		$devices = (string) Settings::get( 'side_cart_button_devices', 'all' );
+		Template::render(
+			'side-cart/shell',
+			array(
+				'button'  => (string) Settings::get( 'side_cart_button' ),
+				'icon'    => CartButton::icon( '', 0 ),
+				'devices' => in_array( $devices, array( 'all', 'desktop', 'mobile' ), true ) ? $devices : 'all',
+				'empty'   => Settings::enabled( 'side_cart_button_empty' ),
+			)
+		);
+	}
+
+	/**
+	 * The buttons payment plugins add to WooCommerce's mini cart (PayPal, Apple Pay, Google Pay),
+	 * without WooCommerce's own "View cart" and "Checkout" (the side cart has its own).
+	 */
+	public static function express_buttons(): void {
+		if ( ! Settings::enabled( 'side_cart_express' ) ) {
+			return;
+		}
+		$hook    = 'woocommerce_widget_shopping_cart_buttons';
+		$removed = array();
+		foreach ( array( 'woocommerce_widget_shopping_cart_button_view_cart', 'woocommerce_widget_shopping_cart_proceed_to_checkout' ) as $callback ) {
+			$priority = has_action( $hook, $callback );
+			if ( false !== $priority ) {
+				remove_action( $hook, $callback, $priority );
+				$removed[ $callback ] = $priority;
+			}
+		}
+
+		/** This action is documented in woocommerce/templates/cart/mini-cart.php */
+		do_action( 'woocommerce_widget_shopping_cart_before_buttons' );
+		/** This action is documented in woocommerce/templates/cart/mini-cart.php */
+		do_action( 'woocommerce_widget_shopping_cart_buttons' );
+		/** This action is documented in woocommerce/templates/cart/mini-cart.php */
+		do_action( 'woocommerce_widget_shopping_cart_after_buttons' );
+
+		foreach ( $removed as $callback => $priority ) {
+			add_action( $hook, $callback, $priority );
+		}
 	}
 
 	/**
@@ -148,10 +351,9 @@ final class SideCart {
 	 */
 	public static function fragments( $fragments ) {
 		$fragments = (array) $fragments;
-		$count     = WC()->cart ? (int) WC()->cart->get_cart_contents_count() : 0;
 
+		// The count (span.acw-sc-count) comes from CartButton::fragments().
 		$fragments['div.acw-sc-content'] = Template::capture( 'side-cart/content', array( 'nonce' => wp_create_nonce( self::NONCE ) ) );
-		$fragments['span.acw-sc-count']  = '<span class="acw-sc-count" data-count="' . esc_attr( (string) $count ) . '">' . esc_html( (string) $count ) . '</span>';
 		return $fragments;
 	}
 
@@ -161,7 +363,15 @@ final class SideCart {
 	 * @param array $extra Extra keys for the answer.
 	 */
 	private static function send_fragments( array $extra = array() ): void {
+		// WooCommerce fires woocommerce_cart_updated when it saves the cart after the totals (as on
+		// the cart page); where a store turned that saving off, it is fired here, once.
+		$updated = did_action( 'woocommerce_cart_updated' );
 		WC()->cart->calculate_totals();
+		if ( ! empty( $extra['cart_changed'] ) && did_action( 'woocommerce_cart_updated' ) === $updated ) {
+			/** This action is documented in woocommerce/includes/class-wc-cart-session.php */
+			do_action( 'woocommerce_cart_updated' );
+		}
+		unset( $extra['cart_changed'] );
 		ob_start();
 		woocommerce_mini_cart();
 		$mini_cart = ob_get_clean();
@@ -218,12 +428,14 @@ final class SideCart {
 	public static function ajax_update(): void {
 		self::verify();
 		$key    = isset( $_POST['key'] ) ? sanitize_key( wp_unslash( $_POST['key'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in verify().
-		$qty    = isset( $_POST['quantity'] ) ? absint( sanitize_text_field( wp_unslash( $_POST['quantity'] ) ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in verify().
+		$raw    = isset( $_POST['quantity'] ) && is_scalar( $_POST['quantity'] ) ? sanitize_text_field( wp_unslash( $_POST['quantity'] ) ) : '0'; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in verify().
+		$qty    = is_numeric( $raw ) ? max( 0.0, (float) $raw ) : 0.0;
 		$result = CartItem::set_quantity( $key, $qty );
 		self::send_fragments(
 			array(
-				'errors'  => $result['errors'],
-				'removed' => $result['removed'],
+				'errors'       => $result['errors'],
+				'removed'      => $result['removed'],
+				'cart_changed' => true,
 			)
 		);
 	}
@@ -290,7 +502,7 @@ final class SideCart {
 			WC()->cart->restore_cart_item( $key );
 		}
 		wc_clear_notices();
-		self::send_fragments();
+		self::send_fragments( array( 'cart_changed' => '' !== $key ) );
 	}
 
 	/**

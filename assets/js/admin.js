@@ -68,6 +68,196 @@
 	}
 	settings.redraw = redraw;
 
+	const i18n = settings.i18n || {};
+
+	// Lower case without accents, so "λογοτυπο" finds "Λογότυπο" and "cafe" finds "café".
+	function fold( text ) {
+		return String( text || '' ).normalize( 'NFD' ).replace( /[̀-ͯ]/g, '' ).toLowerCase();
+	}
+
+	// Settings search: every tab's fields (from Admin::search_index()), best matches first.
+	function initSearch() {
+		const box = document.querySelector( '[data-acw-search]' );
+		const index = Array.isArray( settings.search ) ? settings.search : [];
+		if ( ! box || ! index.length ) {
+			return;
+		}
+		const input = box.querySelector( 'input' );
+		const list = box.querySelector( '.acw-search__results' );
+		const status = box.querySelector( '[data-acw-search-status]' );
+		const items = index.map( ( item ) => ( {
+			item,
+			label: fold( item.label ),
+			all: fold( [ item.label, item.section, item.tabLabel, item.text ].join( ' ' ) ),
+		} ) );
+		let active = -1;
+
+		const close = () => {
+			list.hidden = true;
+			list.textContent = '';
+			input.setAttribute( 'aria-expanded', 'false' );
+			input.removeAttribute( 'aria-activedescendant' );
+			active = -1;
+		};
+		const highlight = ( n ) => {
+			const options = list.querySelectorAll( '[role="option"]' );
+			if ( ! options.length ) {
+				return;
+			}
+			active = ( n + options.length ) % options.length;
+			options.forEach( ( option, i ) => option.setAttribute( 'aria-selected', i === active ? 'true' : 'false' ) );
+			input.setAttribute( 'aria-activedescendant', options[ active ].id );
+			options[ active ].scrollIntoView( { block: 'nearest' } );
+		};
+		const search = () => {
+			const words = fold( input.value ).split( /\s+/ ).filter( Boolean );
+			if ( ! words.length ) {
+				close();
+				status.textContent = '';
+				return;
+			}
+			const found = items
+				.filter( ( entry ) => words.every( ( word ) => entry.all.includes( word ) ) )
+				.map( ( entry ) => {
+					// In the name beats in the description; a name that starts with it beats both.
+					let score = words.every( ( word ) => entry.label.includes( word ) ) ? 2 : 0;
+					score += entry.label.startsWith( words[ 0 ] ) ? 1 : 0;
+					score += entry.item.section ? 0 : 0.5;
+					return { entry, score };
+				} )
+				.sort( ( a, b ) => b.score - a.score )
+				.slice( 0, 12 );
+
+			list.textContent = '';
+			active = -1;
+			if ( ! found.length ) {
+				const empty = document.createElement( 'li' );
+				empty.className = 'acw-search__empty';
+				empty.textContent = i18n.noResults || '';
+				list.appendChild( empty );
+			}
+			found.forEach( ( { entry }, i ) => {
+				const li = document.createElement( 'li' );
+				li.setAttribute( 'role', 'option' );
+				li.id = 'acw-search-option-' + i;
+				const link = document.createElement( 'a' );
+				link.href = entry.item.url;
+				link.tabIndex = -1;
+				const title = document.createElement( 'span' );
+				title.className = 'acw-search__label';
+				title.textContent = entry.item.label;
+				const where = document.createElement( 'span' );
+				where.className = 'acw-search__where';
+				where.textContent = entry.item.section ? entry.item.tabLabel + ' › ' + entry.item.section : entry.item.tabLabel;
+				link.append( title, where );
+				li.appendChild( link );
+				list.appendChild( li );
+			} );
+			list.hidden = false;
+			input.setAttribute( 'aria-expanded', 'true' );
+			status.textContent = found.length ? String( i18n.results || '%d' ).replace( '%d', String( found.length ) ) : ( i18n.noResults || '' );
+		};
+
+		input.addEventListener( 'input', search );
+		input.addEventListener( 'focus', () => {
+			if ( input.value ) {
+				search();
+			}
+		} );
+		input.addEventListener( 'keydown', ( e ) => {
+			if ( 'ArrowDown' === e.key || 'ArrowUp' === e.key ) {
+				e.preventDefault();
+				if ( list.hidden ) {
+					search();
+				}
+				highlight( active + ( 'ArrowDown' === e.key ? 1 : -1 ) );
+			} else if ( 'Enter' === e.key ) {
+				const options = list.querySelectorAll( '[role="option"] a' );
+				if ( options.length ) {
+					e.preventDefault();
+					window.location.href = options[ Math.max( 0, active ) ].href;
+				}
+			} else if ( 'Escape' === e.key ) {
+				input.value = '';
+				close();
+			}
+		} );
+		// A result on the page shown now: the address changes only by its hash, so jump by hand.
+		list.addEventListener( 'click', ( e ) => {
+			const link = e.target.closest( 'a' );
+			if ( link && link.pathname === window.location.pathname && link.search === window.location.search && link.hash ) {
+				e.preventDefault();
+				window.history.replaceState( null, '', link.hash );
+				close();
+				showRow();
+			}
+		} );
+		document.addEventListener( 'click', ( e ) => {
+			if ( ! box.contains( e.target ) ) {
+				close();
+			}
+		} );
+		// "/" jumps to the search, as on many admin screens (not while typing in a field).
+		document.addEventListener( 'keydown', ( e ) => {
+			if ( '/' === e.key && ! e.ctrlKey && ! e.metaKey && ! e.altKey && ! /^(input|textarea|select)$/i.test( e.target.tagName ) && ! e.target.isContentEditable ) {
+				e.preventDefault();
+				input.focus();
+			}
+		} );
+	}
+
+	// The setting a search result points to: scrolled to, highlighted and focused.
+	function showRow() {
+		const id = decodeURIComponent( window.location.hash.slice( 1 ) );
+		if ( 0 !== id.indexOf( 'acw-row-' ) ) {
+			return;
+		}
+		const row = document.getElementById( id );
+		if ( ! row ) {
+			return;
+		}
+		row.classList.remove( 'is-found' );
+		// Restart the highlight's animation.
+		void row.offsetWidth;
+		row.classList.add( 'is-found' );
+		row.scrollIntoView( { block: 'center' } );
+		const control = row.querySelector( 'input:not([type="hidden"]), select, textarea, button' );
+		if ( control ) {
+			control.focus( { preventScroll: true } );
+		}
+	}
+
+	// Copy buttons (system information).
+	function copy( button ) {
+		const target = document.querySelector( button.getAttribute( 'data-acw-copy' ) );
+		const note = button.parentNode.querySelector( '[data-acw-copied]' );
+		if ( ! target ) {
+			return;
+		}
+		const done = ( ok ) => {
+			if ( note ) {
+				note.textContent = ok ? i18n.copied || '' : i18n.copyFailed || '';
+			}
+			if ( ! ok ) {
+				target.focus();
+				target.select();
+			}
+		};
+		if ( navigator.clipboard && window.isSecureContext ) {
+			navigator.clipboard.writeText( target.value ).then( () => done( true ), () => done( false ) );
+			return;
+		}
+		target.focus();
+		target.select();
+		let ok = false;
+		try {
+			ok = document.execCommand( 'copy' );
+		} catch ( err ) {
+			ok = false;
+		}
+		done( ok );
+	}
+
 	$( function () {
 		$( '.acw-color' ).wpColorPicker( {
 			change: () => window.setTimeout( redraw ),
@@ -75,6 +265,27 @@
 		} );
 		$( document ).on( 'input change', '.acw-admin__panel--design input, .acw-admin__panel--design select', redraw );
 		redraw();
+		initSearch();
+		showRow();
+		window.addEventListener( 'hashchange', showRow );
+
+		$( document ).on( 'click', '[data-acw-copy]', function ( e ) {
+			e.preventDefault();
+			copy( this );
+		} );
+
+		// Resets and imports replace settings: asked first.
+		$( document ).on( 'click', '[data-acw-reset-tab]', function ( e ) {
+			const text = String( i18n.confirmReset || '' ).replace( '%s', this.getAttribute( 'data-acw-reset-tab' ) || '' );
+			if ( text && ! window.confirm( text ) ) {
+				e.preventDefault();
+			}
+		} );
+		$( document ).on( 'submit', '[data-acw-import]', function ( e ) {
+			if ( i18n.confirmImport && ! window.confirm( i18n.confirmImport ) ) {
+				e.preventDefault();
+			}
+		} );
 
 		$( document ).on( 'click', '[data-acw-image-choose]', function ( e ) {
 			e.preventDefault();
@@ -133,6 +344,10 @@
 				timer = window.setTimeout( check, 250 );
 			} );
 			$form.on( 'submit', () => {
+				dirty = false;
+			} );
+			// "Reset to defaults" leaves the page on purpose: no question about unsaved changes.
+			$( '[data-acw-reset]' ).on( 'submit', () => {
 				dirty = false;
 			} );
 			window.addEventListener( 'beforeunload', ( e ) => {

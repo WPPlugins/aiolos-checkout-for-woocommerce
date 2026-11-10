@@ -20,6 +20,11 @@ defined( 'ABSPATH' ) || exit;
  *   CDNs or page caches) and its nonce arrives with that content.
  * - Saving the settings clears the page caches that hold the old markup.
  *
+ * - Our stylesheets are kept whole by "remove unused CSS" (WP Rocket, LiteSpeed, Perfmatters):
+ *   much of the markup they style (side cart, step errors, pickup points) only appears after a
+ *   click, so a scan of the page as first drawn would strip it. Combining/minifying tools leave our
+ *   files alone (SiteGround names its copies after the handle, so files can collide).
+ *
  * Supported: WP Rocket, LiteSpeed Cache, W3 Total Cache, WP Super Cache, WP Fastest Cache,
  * SiteGround Speed Optimizer, Autoptimize, Perfmatters, FlyingPress, Hummingbird, Cache Enabler,
  * Breeze, Nginx Helper, and any cache honoring DONOTCACHEPAGE.
@@ -29,7 +34,18 @@ final class Cache {
 	/**
 	 * Script file names and inline markers kept out of delay/defer/combine on every page.
 	 */
-	private const SCRIPT_MARKERS = array( 'aiolos-checkout-for-woocommerce/assets/js/', 'aiolosSideCart', 'aiolosCheckout' );
+	private const SCRIPT_MARKERS = array( 'aiolos-checkout-for-woocommerce/assets/js/', 'aiolos-checkout-pro/assets/js/', 'aiolosSideCart', 'aiolosCheckout', 'aiolosCompat', 'var aiolos', 'var acwp' );
+
+	/**
+	 * Stylesheet paths kept whole and out of combining.
+	 */
+	private const STYLE_MARKERS = array( 'aiolos-checkout-for-woocommerce/assets/css/', 'aiolos-checkout-pro/assets/css/' );
+
+	/**
+	 * WordPress's script packages (wp-hooks, wp-i18n…) that payment and express-checkout scripts
+	 * use on the first click: not delayed.
+	 */
+	private const WP_DIST = '/wp-includes/js/dist/';
 
 	/**
 	 * Hooks.
@@ -37,20 +53,27 @@ final class Cache {
 	public static function init(): void {
 		// WP Rocket.
 		add_filter( 'rocket_delay_js_exclusions', array( self::class, 'append_patterns' ) );
+		add_filter( 'rocket_delay_js_exclusions', array( self::class, 'append_wp_dist' ) );
+		add_filter( 'rocket_rucss_safelist', array( self::class, 'append_styles' ) );
 		add_filter( 'rocket_exclude_defer_js', array( self::class, 'append_patterns' ) );
 		add_filter( 'rocket_exclude_js', array( self::class, 'append_patterns' ) );
 		// LiteSpeed Cache.
 		add_filter( 'litespeed_optm_js_defer_exc', array( self::class, 'append_patterns' ) );
 		add_filter( 'litespeed_optimize_js_excludes', array( self::class, 'append_patterns' ) );
+		add_filter( 'litespeed_optimize_css_excludes', array( self::class, 'append_styles' ) );
 		// Perfmatters.
 		add_filter( 'perfmatters_delay_js_exclusions', array( self::class, 'append_patterns' ) );
-		// Autoptimize (comma-separated string).
+		add_filter( 'perfmatters_rucss_excluded_stylesheets', array( self::class, 'append_styles' ) );
+		// Autoptimize (comma-separated strings).
 		add_filter( 'autoptimize_filter_js_exclude', array( self::class, 'append_csv' ) );
+		add_filter( 'autoptimize_filter_css_exclude', array( self::class, 'append_css_csv' ) );
 		// SiteGround Speed Optimizer (script handles).
 		add_filter( 'sgo_javascript_combine_exclude', array( self::class, 'append_handles' ) );
 		add_filter( 'sgo_js_minify_exclude', array( self::class, 'append_handles' ) );
 		add_filter( 'sgo_js_async_exclude', array( self::class, 'append_handles' ) );
 		add_filter( 'sgo_javascript_combine_excluded_inline_content', array( self::class, 'append_inline' ) );
+		add_filter( 'sgo_css_minify_exclude', array( self::class, 'append_style_handles' ) );
+		add_filter( 'sgo_css_combine_exclude', array( self::class, 'append_style_handles' ) );
 
 		add_action( 'update_option_aiolos_settings', array( self::class, 'purge_all' ) );
 	}
@@ -107,7 +130,73 @@ final class Cache {
 	 */
 	public static function append_handles( $handles ): array {
 		$handles = is_array( $handles ) ? $handles : array();
-		return array_values( array_unique( array_merge( $handles, array( 'aiolos-side-cart', 'aiolos-checkout', 'jquery', 'jquery-core', 'wc-checkout', 'wc-cart-fragments' ) ) ) );
+		return array_values( array_unique( array_merge( $handles, array( 'aiolos-side-cart', 'aiolos-checkout', 'aiolos-compat', 'jquery', 'jquery-core', 'wc-checkout', 'wc-cart-fragments' ), self::our_handles( wp_scripts() ) ) ) );
+	}
+
+	/**
+	 * Adds our style handles to a list of handles (SiteGround).
+	 *
+	 * @param mixed $handles Handles.
+	 * @return array
+	 */
+	public static function append_style_handles( $handles ): array {
+		$handles = is_array( $handles ) ? $handles : array();
+		return array_values( array_unique( array_merge( $handles, array( 'aiolos-checkout', 'aiolos-side-cart', 'aiolos-thankyou' ), self::our_handles( wp_styles() ) ) ) );
+	}
+
+	/**
+	 * Registered handles whose file is ours (Free or Pro): handles added later are covered too.
+	 *
+	 * @param mixed $deps WP_Scripts or WP_Styles.
+	 * @return string[]
+	 */
+	private static function our_handles( $deps ): array {
+		if ( ! $deps instanceof \WP_Dependencies ) {
+			return array();
+		}
+		$handles = array();
+		foreach ( $deps->registered as $handle => $item ) {
+			$src = is_object( $item ) && isset( $item->src ) && is_string( $item->src ) ? $item->src : '';
+			if ( '' !== $src && ( false !== strpos( $src, '/aiolos-checkout-for-woocommerce/' ) || false !== strpos( $src, '/aiolos-checkout-pro/' ) ) ) {
+				$handles[] = (string) $handle;
+			}
+		}
+		return $handles;
+	}
+
+	/**
+	 * Adds our stylesheet paths to a list of patterns.
+	 *
+	 * @param mixed $patterns Patterns.
+	 * @return array
+	 */
+	public static function append_styles( $patterns ): array {
+		$patterns = is_array( $patterns ) ? $patterns : array_filter( array( (string) $patterns ) );
+		return array_values( array_unique( array_merge( $patterns, self::STYLE_MARKERS ) ) );
+	}
+
+	/**
+	 * Adds our stylesheet paths to a comma-separated list (Autoptimize).
+	 *
+	 * @param mixed $list List.
+	 */
+	public static function append_css_csv( $list ): string {
+		$list = is_scalar( $list ) ? trim( (string) $list ) : '';
+		return ( '' === $list ? '' : rtrim( $list, ', ' ) . ', ' ) . implode( ', ', self::STYLE_MARKERS );
+	}
+
+	/**
+	 * WP Rocket: WordPress's script packages are not delayed.
+	 *
+	 * @param mixed $patterns Patterns.
+	 * @return array
+	 */
+	public static function append_wp_dist( $patterns ): array {
+		$patterns = is_array( $patterns ) ? $patterns : array_filter( array( (string) $patterns ) );
+		if ( ! in_array( self::WP_DIST, $patterns, true ) ) {
+			$patterns[] = self::WP_DIST;
+		}
+		return array_values( $patterns );
 	}
 
 	/**
@@ -118,7 +207,7 @@ final class Cache {
 	 */
 	public static function append_inline( $contents ): array {
 		$contents = is_array( $contents ) ? $contents : array();
-		return array_values( array_unique( array_merge( $contents, array( 'aiolosSideCart', 'aiolosCheckout', 'wc_checkout_params' ) ) ) );
+		return array_values( array_unique( array_merge( $contents, array( 'aiolosSideCart', 'aiolosCheckout', 'aiolosCompat', 'wc_checkout_params' ) ) ) );
 	}
 
 	/**

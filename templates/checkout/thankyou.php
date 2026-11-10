@@ -21,7 +21,7 @@ defined( 'ABSPATH' ) || exit;
 		<?php if ( $order->has_status( 'failed' ) ) : ?>
 			<section class="acw-ty__hero acw-ty__hero--failed">
 				<h2 class="acw-ty__title"><?php esc_html_e( 'The payment did not go through', 'aiolos-checkout-for-woocommerce' ); ?></h2>
-				<p class="woocommerce-notice woocommerce-notice--error woocommerce-thankyou-order-failed"><?php esc_html_e( 'Unfortunately your order cannot be processed as the originating bank/merchant has declined your transaction. Please attempt your purchase again.', 'aiolos-checkout-for-woocommerce' ); ?></p>
+				<p class="woocommerce-notice woocommerce-notice--error woocommerce-thankyou-order-failed"><?php echo wp_kses_post( apply_filters( 'woocommerce_thankyou_order_failed_text', esc_html__( 'Unfortunately your order cannot be processed as the originating bank/merchant has declined your transaction. Please attempt your purchase again.', 'aiolos-checkout-for-woocommerce' ), $order ) ); // phpcs:ignore WooCommerce.Commenting.CommentHooks.MissingHookComment ?></p>
 				<p class="woocommerce-notice woocommerce-notice--error woocommerce-thankyou-order-failed-actions acw-ty__actions">
 					<a href="<?php echo esc_url( $order->get_checkout_payment_url() ); ?>" class="button pay acw-ty__button"><?php esc_html_e( 'Try again', 'aiolos-checkout-for-woocommerce' ); ?></a>
 					<?php if ( is_user_logged_in() ) : ?>
@@ -59,6 +59,9 @@ defined( 'ABSPATH' ) || exit;
 						?>
 					<?php endif; ?>
 				</p>
+				<?php if ( $order->has_status( 'pending' ) && $order->needs_payment() ) : ?>
+					<p class="acw-ty__pending" role="status"><?php esc_html_e( 'We are waiting for the payment confirmation from your bank. This usually takes a moment; you will receive an email as soon as it arrives.', 'aiolos-checkout-for-woocommerce' ); ?></p>
+				<?php endif; ?>
 			</section>
 
 			<ol class="acw-ty__progress" aria-label="<?php esc_attr_e( 'Order progress', 'aiolos-checkout-for-woocommerce' ); ?>">
@@ -107,6 +110,10 @@ defined( 'ABSPATH' ) || exit;
 			 */
 			do_action( 'aiolos_thankyou_after_overview', $order );
 			?>
+
+			<p class="acw-ty__continue">
+				<a class="button acw-ty__button" href="<?php echo esc_url( ThankYou::continue_url() ); ?>"><?php esc_html_e( 'Continue shopping', 'aiolos-checkout-for-woocommerce' ); ?></a>
+			</p>
 		<?php endif; ?>
 
 		<?php do_action( 'woocommerce_thankyou_' . $order->get_payment_method(), $order->get_id() ); // phpcs:ignore WooCommerce.Commenting.CommentHooks.MissingHookComment ?>

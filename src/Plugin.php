@@ -57,9 +57,11 @@ final class Plugin {
 		add_action( 'admin_notices', array( self::class, 'old_pro_notice' ) );
 
 		Settings::init();
+		Tools\Tools::init();
 		Rewards::init();
 		Cache::init();
 		Currency::init();
+		Compat\Shims::init();
 		Notices::init();
 
 		if ( is_admin() ) {
@@ -69,9 +71,11 @@ final class Plugin {
 		}
 		// The field editor also applies to WooCommerce's own (shortcode) checkout.
 		Fields::init();
+		\AiolosCheckout\Checkout\CustomFields::init();
 		Tracking::init();
 		CouponLink::init();
 		FreeShipping::init();
+		\AiolosCheckout\SideCart\Options::init();
 		ThankYouAccount::init();
 		if ( Settings::enabled( 'checkout_enabled' ) ) {
 			Checkout::init();

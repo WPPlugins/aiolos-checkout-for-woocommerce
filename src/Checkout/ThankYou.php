@@ -8,6 +8,7 @@
 namespace AiolosCheckout\Checkout;
 
 use AiolosCheckout\Plugin;
+use AiolosCheckout\Settings;
 use AiolosCheckout\Template;
 
 defined( 'ABSPATH' ) || exit;
@@ -28,6 +29,53 @@ final class ThankYou {
 	public static function init(): void {
 		add_filter( 'woocommerce_locate_template', array( self::class, 'locate_template' ), 20, 2 );
 		add_action( 'wp_enqueue_scripts', array( self::class, 'enqueue' ), 20 );
+		add_filter( 'woocommerce_order_item_name', array( self::class, 'item_thumbnail' ), 20, 3 );
+		add_action( 'wp_head', array( self::class, 'head_scripts' ), 99 );
+		add_action( 'wp_footer', array( self::class, 'footer_scripts' ), 99 );
+	}
+
+	/**
+	 * Where "Continue shopping" leads: WooCommerce's own setting for it (the shop page by default).
+	 */
+	public static function continue_url(): string {
+		$shop = wc_get_page_permalink( 'shop' );
+		$url  = apply_filters( 'woocommerce_continue_shopping_redirect', $shop ? $shop : home_url( '/' ) ); // phpcs:ignore WooCommerce.Commenting.CommentHooks.MissingHookComment -- WooCommerce's filter.
+		return is_string( $url ) && '' !== $url ? $url : home_url( '/' );
+	}
+
+	/**
+	 * A small product image before each item of the order table on the redesigned thank-you page.
+	 *
+	 * @param string               $name    Item name HTML.
+	 * @param \WC_Order_Item|mixed $item    Order item.
+	 * @param bool                 $visible Whether the product is visible.
+	 */
+	public static function item_thumbnail( $name, $item, $visible = true ) {
+		unset( $visible );
+		if ( ! is_string( $name ) || ! $item instanceof \WC_Order_Item_Product || did_action( 'woocommerce_email_header' ) || ! function_exists( 'is_order_received_page' ) || ! is_order_received_page() || ! self::applies() ) {
+			return $name;
+		}
+		$product = $item->get_product();
+		$image   = $product instanceof \WC_Product ? $product->get_image( array( 48, 48 ), array( 'class' => 'acw-ty__thumb-img' ) ) : '';
+		return '' !== $image ? '<span class="acw-ty__thumb" aria-hidden="true">' . $image . '</span>' . $name : $name;
+	}
+
+	/**
+	 * The shop's own head code (Checkout settings, "Scripts") on the thank-you page too.
+	 */
+	public static function head_scripts(): void {
+		if ( function_exists( 'is_order_received_page' ) && is_order_received_page() ) {
+			Checkout::print_custom_scripts( 'scripts_head' );
+		}
+	}
+
+	/**
+	 * The shop's own footer code on the thank-you page too.
+	 */
+	public static function footer_scripts(): void {
+		if ( function_exists( 'is_order_received_page' ) && is_order_received_page() ) {
+			Checkout::print_custom_scripts( 'scripts_footer' );
+		}
 	}
 
 	/**
@@ -37,17 +85,31 @@ final class ThankYou {
 	 * @param string $template_name Template name.
 	 */
 	public static function locate_template( $template, $template_name ) {
-		if ( 'checkout/thankyou.php' === $template_name ) {
+		if ( 'checkout/thankyou.php' === $template_name && self::applies() ) {
 			return Template::locate( 'checkout/thankyou' );
 		}
 		return $template;
 	}
 
 	/**
+	 * Whether the order on this order-received page gets the redesigned page: its status is one of
+	 * those chosen in the settings (orders that cannot be read keep it, as before).
+	 */
+	public static function applies(): bool {
+		$id    = absint( get_query_var( 'order-received' ) );
+		$order = $id ? wc_get_order( $id ) : false;
+		if ( ! $order instanceof \WC_Order ) {
+			return true;
+		}
+		$statuses = Settings::get( 'thankyou_statuses', array() );
+		return is_array( $statuses ) && $order->has_status( array_values( array_filter( $statuses, 'is_string' ) ) );
+	}
+
+	/**
 	 * Styles, on the order-received page only.
 	 */
 	public static function enqueue(): void {
-		if ( ! function_exists( 'is_order_received_page' ) || ! is_order_received_page() ) {
+		if ( ! function_exists( 'is_order_received_page' ) || ! is_order_received_page() || ! self::applies() ) {
 			return;
 		}
 		wp_enqueue_style( 'aiolos-thankyou', Plugin::asset( 'css/thankyou.css' ), array(), Plugin::asset_version( 'css/thankyou.css' ) );
@@ -68,7 +130,7 @@ final class ThankYou {
 
 		$steps = array(
 			'placed'    => array( __( 'Order placed', 'aiolos-checkout-for-woocommerce' ), 'done' ),
-			'paid'      => array( $awaiting ? __( 'Awaiting payment', 'aiolos-checkout-for-woocommerce' ) : __( 'Payment received', 'aiolos-checkout-for-woocommerce' ), $paid || $done ? 'done' : 'current' ),
+			'paid'      => array( $awaiting ? ( $order->has_status( 'pending' ) ? __( 'Awaiting payment confirmation', 'aiolos-checkout-for-woocommerce' ) : __( 'Awaiting payment', 'aiolos-checkout-for-woocommerce' ) ) : __( 'Payment received', 'aiolos-checkout-for-woocommerce' ), $paid || $done ? 'done' : 'current' ),
 			'preparing' => array( $shipping ? __( 'Preparing your order', 'aiolos-checkout-for-woocommerce' ) : __( 'Processing', 'aiolos-checkout-for-woocommerce' ), $done ? 'done' : ( $paid ? 'current' : 'todo' ) ),
 			'completed' => array( $shipping ? __( 'On its way', 'aiolos-checkout-for-woocommerce' ) : __( 'Completed', 'aiolos-checkout-for-woocommerce' ), $done ? 'done' : 'todo' ),
 		);

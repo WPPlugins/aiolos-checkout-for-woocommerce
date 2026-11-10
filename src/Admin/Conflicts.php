@@ -7,6 +7,7 @@
 
 namespace AiolosCheckout\Admin;
 
+use AiolosCheckout\Compat\Shims;
 use AiolosCheckout\Settings;
 
 defined( 'ABSPATH' ) || exit;
@@ -15,6 +16,9 @@ defined( 'ABSPATH' ) || exit;
  * Two plugins that each draw the whole checkout fight over the same page: fields vanish, scripts
  * run twice, payments fail. While Aiolos Checkout's checkout is on, shop managers are told which
  * other one is active and how to keep a single one.
+ *
+ * The General tab also lists the plugins found on the site that the checkout adjusts to (caches,
+ * optimizers, page builders, subscriptions, gift cards), so the owner knows they are handled.
  */
 final class Conflicts {
 
@@ -23,6 +27,89 @@ final class Conflicts {
 	 */
 	public static function init(): void {
 		add_action( 'admin_notices', array( self::class, 'notice' ) );
+		add_action( 'aiolos_admin_general_after', array( self::class, 'detected_list' ) );
+	}
+
+	/**
+	 * Caching and optimizing plugins, by a constant or class each defines: name => check.
+	 *
+	 * @return array<string,bool>
+	 */
+	private static function optimizers(): array {
+		return array(
+			'WP Rocket'                  => defined( 'WP_ROCKET_VERSION' ),
+			'LiteSpeed Cache'            => defined( 'LSCWP_V' ),
+			'W3 Total Cache'             => defined( 'W3TC' ),
+			'WP Super Cache'             => defined( 'WPCACHEHOME' ),
+			'WP Fastest Cache'           => class_exists( '\WpFastestCache' ),
+			'SiteGround Speed Optimizer' => defined( 'SiteGround_Optimizer\VERSION' ),
+			'Autoptimize'                => defined( 'AUTOPTIMIZE_PLUGIN_VERSION' ),
+			'Perfmatters'                => defined( 'PERFMATTERS_VERSION' ),
+			'FlyingPress'                => defined( 'FLYING_PRESS_VERSION' ),
+			'Hummingbird'                => defined( 'WPHB_VERSION' ),
+			'Cache Enabler'              => class_exists( '\Cache_Enabler' ),
+			'Breeze'                     => defined( 'BREEZE_VERSION' ),
+		);
+	}
+
+	/**
+	 * Plugins found on the site that the checkout adjusts to.
+	 *
+	 * @return array<int,array{name:string,note:string}>
+	 */
+	public static function detected(): array {
+		$found = array();
+		$cache = __( 'Supported: the checkout is never cached or optimized, and the side cart\'s and checkout\'s files are kept out of delayed, combined and "unused CSS" processing.', 'aiolos-checkout-for-woocommerce' );
+		foreach ( self::optimizers() as $name => $active ) {
+			if ( $active ) {
+				$found[] = array(
+					'name' => $name,
+					'note' => $cache,
+				);
+			}
+		}
+		foreach ( Shims::classes() as $class ) {
+			if ( $class::available() ) {
+				$found[] = array(
+					'name' => $class::label(),
+					'note' => $class::note(),
+				);
+			}
+		}
+
+		/**
+		 * Filters the plugins listed as detected and supported on the General tab.
+		 *
+		 * @since 1.6.0
+		 *
+		 * @param array $found List of [ 'name' => ..., 'note' => ... ].
+		 */
+		$found = (array) apply_filters( 'aiolos_detected_plugins', $found );
+		return array_values( array_filter( $found, static fn( $row ) => is_array( $row ) && isset( $row['name'] ) && is_string( $row['name'] ) ) );
+	}
+
+	/**
+	 * The list on the General tab.
+	 */
+	public static function detected_list(): void {
+		if ( ! current_user_can( 'manage_woocommerce' ) ) {
+			return;
+		}
+		$found = self::detected();
+		echo '<div class="acw-detected-plugins">';
+		echo '<h2>' . esc_html__( 'Other plugins on this site', 'aiolos-checkout-for-woocommerce' ) . '</h2>';
+		if ( ! $found ) {
+			echo '<p class="description">' . esc_html__( 'None of the plugins that need special handling were found. Shipping, payment and pickup-point plugins work through WooCommerce\'s own checkout hooks, which this checkout keeps.', 'aiolos-checkout-for-woocommerce' ) . '</p>';
+			echo '</div>';
+			return;
+		}
+		echo '<table class="widefat striped" style="max-width:900px"><thead><tr><th scope="col">' . esc_html__( 'Plugin', 'aiolos-checkout-for-woocommerce' ) . '</th><th scope="col">' . esc_html__( 'Status', 'aiolos-checkout-for-woocommerce' ) . '</th></tr></thead><tbody>';
+		foreach ( $found as $row ) {
+			echo '<tr><td><strong>' . esc_html( $row['name'] ) . '</strong></td><td>' . esc_html( isset( $row['note'] ) && is_string( $row['note'] ) ? $row['note'] : '' ) . '</td></tr>';
+		}
+		echo '</tbody></table>';
+		echo '<p class="description">' . esc_html__( 'Shipping, payment and pickup-point plugins need no entry here: they work through WooCommerce\'s own checkout hooks, which this checkout keeps.', 'aiolos-checkout-for-woocommerce' ) . '</p>';
+		echo '</div>';
 	}
 
 	/**

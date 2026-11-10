@@ -32,6 +32,7 @@ final class Admin {
 		add_action( 'admin_notices', array( self::class, 'notices' ) );
 		add_filter( 'plugin_action_links_' . plugin_basename( AIOLOS_CHECKOUT_FILE ), array( self::class, 'action_links' ) );
 		add_filter( 'admin_footer_text', array( self::class, 'footer_credit' ) );
+		Onboarding::init();
 	}
 
 	/**
@@ -97,6 +98,10 @@ final class Admin {
 				'label'    => (string) ( $tab['label'] ?? $key ),
 				'callback' => null,
 			);
+			// A tab may name its navigation group (see groups()).
+			if ( ! empty( $tab['group'] ) && is_string( $tab['group'] ) ) {
+				$tabs[ $key ]['group'] = $tab['group'];
+			}
 		}
 
 		// Without Pro: what it adds, as tabs that describe it (the Pro tabs take their place once it is active).
@@ -119,7 +124,7 @@ final class Admin {
 		 *
 		 * @since 1.0.0
 		 *
-		 * @param array $tabs key => [ 'label' => string, 'callback' => callable|null ].
+		 * @param array $tabs key => [ 'label' => string, 'callback' => callable|null, 'group' => string (optional) ].
 		 */
 		return (array) apply_filters( 'aiolos_admin_tabs', $tabs );
 	}
@@ -155,8 +160,58 @@ final class Admin {
 				// The fallback without a chosen logo: the site's logo or name.
 				'siteLogo'   => wp_kses( \AiolosCheckout\Checkout\Checkout::logo_html( false ), \AiolosCheckout\Checkout\Checkout::logo_allowed_html() ),
 				'ajaxUrl'    => admin_url( 'admin-ajax.php' ),
+				'search'     => self::search_index(),
+				'i18n'       => array(
+					'noResults'     => __( 'No setting matches.', 'aiolos-checkout-for-woocommerce' ),
+					/* translators: %d: number of settings found */
+					'results'       => __( 'Settings found: %d', 'aiolos-checkout-for-woocommerce' ),
+					'copied'        => __( 'Copied.', 'aiolos-checkout-for-woocommerce' ),
+					'copyFailed'    => __( 'Select the text and copy it yourself (Ctrl+C).', 'aiolos-checkout-for-woocommerce' ),
+					/* translators: %s: tab name */
+					'confirmReset'  => __( 'Put every setting of "%s" back to its default? This cannot be undone.', 'aiolos-checkout-for-woocommerce' ),
+					'confirmImport' => __( 'Import these settings? The tabs in the file replace the same tabs here.', 'aiolos-checkout-for-woocommerce' ),
+				),
 			)
 		);
+	}
+
+	/**
+	 * What the settings search looks through: every tab and every field, with its tab and section.
+	 *
+	 * @return array<int,array{tab:string,tabLabel:string,section:string,label:string,text:string,url:string}>
+	 */
+	private static function search_index(): array {
+		$index = array();
+		$tabs  = self::tabs();
+		foreach ( $tabs as $key => $tab ) {
+			$index[] = array(
+				'tab'      => (string) $key,
+				'tabLabel' => (string) ( $tab['label'] ?? $key ),
+				'section'  => '',
+				'label'    => (string) ( $tab['label'] ?? $key ),
+				'text'     => '',
+				'url'      => self::url( (string) $key ),
+			);
+		}
+		foreach ( Settings::fields() as $tab_key => $tab ) {
+			if ( ! isset( $tabs[ $tab_key ] ) ) {
+				continue;
+			}
+			foreach ( (array) ( $tab['sections'] ?? array() ) as $section ) {
+				foreach ( (array) ( $section['fields'] ?? array() ) as $key => $field ) {
+					$index[] = array(
+						'tab'      => (string) $tab_key,
+						'tabLabel' => (string) ( $tabs[ $tab_key ]['label'] ?? $tab_key ),
+						'section'  => (string) ( $section['label'] ?? '' ),
+						'label'    => (string) ( $field['label'] ?? $key ),
+						// Descriptions are searched too, cut short to keep the page light.
+						'text'     => wp_html_excerpt( (string) ( $field['description'] ?? '' ), 220 ),
+						'url'      => self::url( (string) $tab_key ) . '#acw-row-' . rawurlencode( (string) $key ),
+					);
+				}
+			}
+		}
+		return $index;
 	}
 
 	/**
@@ -166,10 +221,16 @@ final class Admin {
 		if ( ! current_user_can( self::CAPABILITY ) ) {
 			wp_die( esc_html__( 'You are not allowed to change these settings.', 'aiolos-checkout-for-woocommerce' ) );
 		}
-		$tabs    = self::tabs();
-		$current = self::current_tab();
-		$schema  = Settings::fields();
-		$on      = Settings::enabled( 'checkout_enabled' );
+		$tabs     = self::tabs();
+		$current  = self::current_tab();
+		$schema   = Settings::fields();
+		$state    = Onboarding::state();
+		$problems = \AiolosCheckout\Tools\Health::problems();
+		$status   = array(
+			'live' => __( 'Checkout is live', 'aiolos-checkout-for-woocommerce' ),
+			'test' => __( 'Test mode', 'aiolos-checkout-for-woocommerce' ),
+			'off'  => __( 'Checkout is off', 'aiolos-checkout-for-woocommerce' ),
+		);
 		?>
 		<div class="wrap acw-admin">
 			<header class="acw-admin__header">
@@ -178,7 +239,7 @@ final class Admin {
 					<h1 class="acw-admin__title"><?php echo esc_html( defined( 'ACWP_VERSION' ) ? __( 'Aiolos Checkout Pro', 'aiolos-checkout-for-woocommerce' ) : __( 'Aiolos Checkout', 'aiolos-checkout-for-woocommerce' ) ); ?></h1>
 					<span class="acw-admin__version"><?php echo esc_html( 'v' . ( defined( 'ACWP_VERSION' ) ? ACWP_VERSION : AIOLOS_CHECKOUT_VERSION ) ); ?></span>
 				</div>
-				<span class="acw-admin__status<?php echo $on ? ' is-on' : ''; ?>"><?php echo esc_html( $on ? __( 'Checkout is live', 'aiolos-checkout-for-woocommerce' ) : __( 'Checkout is off', 'aiolos-checkout-for-woocommerce' ) ); ?></span>
+				<a class="acw-admin__status<?php echo 'live' === $state ? ' is-on' : ''; ?><?php echo 'test' === $state ? ' is-test' : ''; ?>" href="<?php echo esc_url( self::url( Onboarding::TAB ) ); ?>" data-acw-status="<?php echo esc_attr( $state ); ?>"><?php echo esc_html( $status[ $state ] ); ?></a>
 				<div class="acw-admin__actions">
 					<a class="acw-admin__btn" href="<?php echo esc_url( wc_get_checkout_url() ); ?>" target="_blank" rel="noopener"><span class="dashicons dashicons-external" aria-hidden="true"></span><?php esc_html_e( 'View checkout', 'aiolos-checkout-for-woocommerce' ); ?></a>
 					<?php if ( ! defined( 'ACWP_VERSION' ) ) : ?>
@@ -191,9 +252,17 @@ final class Admin {
 			<?php if ( isset( $_GET['aiolos-saved'] ) ) : // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display only. ?>
 				<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Settings saved.', 'aiolos-checkout-for-woocommerce' ); ?></p></div>
 			<?php endif; ?>
+			<?php ToolsTab::result(); ?>
 
 			<div class="acw-admin__layout">
 				<nav class="acw-admin__nav acw-admin__tabs" aria-label="<?php esc_attr_e( 'Settings sections', 'aiolos-checkout-for-woocommerce' ); ?>">
+					<div class="acw-search" data-acw-search role="search">
+						<label class="screen-reader-text" for="acw-search-input"><?php esc_html_e( 'Search the settings', 'aiolos-checkout-for-woocommerce' ); ?></label>
+						<span class="dashicons dashicons-search" aria-hidden="true"></span>
+						<input type="search" id="acw-search-input" class="acw-search__input" placeholder="<?php esc_attr_e( 'Search settings…', 'aiolos-checkout-for-woocommerce' ); ?>" autocomplete="off" spellcheck="false" aria-controls="acw-search-results" aria-expanded="false">
+						<ul class="acw-search__results" id="acw-search-results" role="listbox" aria-label="<?php esc_attr_e( 'Matching settings', 'aiolos-checkout-for-woocommerce' ); ?>" hidden></ul>
+						<p class="screen-reader-text" data-acw-search-status role="status" aria-live="polite"></p>
+					</div>
 					<?php foreach ( self::groups( $tabs ) as $group ) : ?>
 						<p class="acw-admin__group"><?php echo esc_html( $group['label'] ); ?></p>
 						<?php foreach ( $group['tabs'] as $key ) : ?>
@@ -202,6 +271,9 @@ final class Admin {
 								<?php echo esc_html( $tabs[ $key ]['label'] ); ?>
 								<?php if ( ! empty( $tabs[ $key ]['pro'] ) ) : ?>
 									<span class="acw-admin__badge"><?php esc_html_e( 'PRO', 'aiolos-checkout-for-woocommerce' ); ?></span>
+								<?php endif; ?>
+								<?php if ( 'tools' === $key && $problems > 0 ) : ?>
+									<span class="acw-admin__count" data-acw-health-count title="<?php esc_attr_e( 'Health check findings', 'aiolos-checkout-for-woocommerce' ); ?>"><?php echo esc_html( number_format_i18n( $problems ) ); ?></span>
 								<?php endif; ?>
 							</a>
 						<?php endforeach; ?>
@@ -236,12 +308,12 @@ final class Admin {
 									<div class="acw-rows">
 										<?php foreach ( (array) ( $section['fields'] ?? array() ) as $key => $field ) : ?>
 											<?php if ( ! empty( $field['wide'] ) ) : ?>
-												<div class="acw-row acw-row--wide acw-admin__wide"><?php self::render_field( (string) $key, (array) $field ); ?></div>
+												<div class="acw-row acw-row--wide acw-admin__wide" id="<?php echo esc_attr( 'acw-row-' . $key ); ?>"><?php self::render_field( (string) $key, (array) $field ); ?></div>
 												<?php
 												continue;
 											endif;
 											?>
-											<div class="acw-row<?php echo 'toggle' === ( $field['type'] ?? '' ) ? ' acw-row--toggle' : ''; ?>">
+											<div class="acw-row<?php echo 'toggle' === ( $field['type'] ?? '' ) ? ' acw-row--toggle' : ''; ?>" id="<?php echo esc_attr( 'acw-row-' . $key ); ?>">
 												<div class="acw-row__label"><label for="acw-<?php echo esc_attr( $key ); ?>"><?php echo esc_html( (string) ( $field['label'] ?? $key ) ); ?></label></div>
 												<div class="acw-row__control"><?php self::render_field( (string) $key, (array) $field ); ?></div>
 											</div>
@@ -251,10 +323,39 @@ final class Admin {
 							<?php endforeach; ?>
 							<div class="acw-savebar" data-acw-savebar>
 								<span class="acw-savebar__note" data-acw-dirty-note hidden><?php esc_html_e( 'You have unsaved changes', 'aiolos-checkout-for-woocommerce' ); ?></span>
+								<button type="submit" form="acw-reset-tab" class="button-link acw-savebar__reset" name="tab" value="<?php echo esc_attr( $current ); ?>" data-acw-reset-tab="<?php echo esc_attr( (string) ( $tabs[ $current ]['label'] ?? $current ) ); ?>"><?php esc_html_e( 'Reset to defaults', 'aiolos-checkout-for-woocommerce' ); ?></button>
 								<?php submit_button( __( 'Save changes', 'aiolos-checkout-for-woocommerce' ), 'primary acw-savebar__button', 'submit', false ); ?>
 							</div>
 						</form>
+						<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" id="acw-reset-tab" class="acw-reset-form" data-acw-reset>
+							<input type="hidden" name="action" value="aiolos_reset_tab">
+							<input type="hidden" name="back" value="tab">
+							<input type="hidden" name="_wpnonce" value="<?php echo esc_attr( wp_create_nonce( 'aiolos_reset_tab' ) ); ?>">
+						</form>
 					<?php endif; ?>
+					<?php
+					if ( 'tools' === $current ) {
+						ToolsTab::render();
+					}
+					if ( 'general' === $current ) {
+						\AiolosCheckout\Tools\Health::render( true );
+						/**
+						 * Fires under the General tab's settings (the compatibility list prints here).
+						 *
+						 * @since 1.6.0
+						 */
+						do_action( 'aiolos_admin_general_after' );
+					}
+
+					/**
+					 * Fires under the content of a tab of the settings screen.
+					 *
+					 * @since 1.6.0
+					 *
+					 * @param string $tab The tab shown.
+					 */
+					do_action( 'aiolos_admin_tab_after', $current );
+					?>
 				</div>
 			</div>
 		</div>
@@ -363,18 +464,21 @@ final class Admin {
 	}
 
 	/**
-	 * The navigation groups, in order; tabs not listed (from other add-ons) go under "More".
+	 * The navigation groups, in order. A tab goes in the group it names ('group' in its schema tab
+	 * or in `aiolos_admin_tabs`), else in the group that lists it, else in the group its key
+	 * suggests; anything left goes under "More".
 	 *
 	 * @param array $tabs Tabs.
 	 * @return array<int,array{label:string,tabs:string[]}>
 	 */
 	private static function groups( array $tabs ): array {
 		$groups = array(
-			'setup'    => array( __( 'Setup', 'aiolos-checkout-for-woocommerce' ), array( 'general', 'design', 'license' ) ),
-			'checkout' => array( __( 'Checkout', 'aiolos-checkout-for-woocommerce' ), array( 'checkout', 'fields', 'address', 'rules', 'delivery', 'invoices', 'badges', 'thankyou' ) ),
+			'setup'    => array( __( 'Setup', 'aiolos-checkout-for-woocommerce' ), array( Onboarding::TAB, 'general', 'design', 'license' ) ),
+			'checkout' => array( __( 'Checkout', 'aiolos-checkout-for-woocommerce' ), array( 'checkout', 'fields', 'address', 'pickup', 'rules', 'delivery', 'invoices', 'badges', 'accounts', 'thankyou' ) ),
 			'sales'    => array( __( 'Sell more', 'aiolos-checkout-for-woocommerce' ), array( 'side_cart', 'rewards', 'upsells', 'bumps', 'post_purchase' ) ),
 			'recovery' => array( __( 'Cart recovery', 'aiolos-checkout-for-woocommerce' ), array( 'recovery', 'carts' ) ),
 			'reports'  => array( __( 'Reports', 'aiolos-checkout-for-woocommerce' ), array( 'analytics' ) ),
+			'system'   => array( __( 'System', 'aiolos-checkout-for-woocommerce' ), array( 'compatibility', 'tools' ) ),
 		);
 
 		/**
@@ -385,19 +489,50 @@ final class Admin {
 		 * @param array $groups key => [ label, tab keys ].
 		 */
 		$groups = (array) apply_filters( 'aiolos_admin_groups', $groups );
-		$placed = array();
-		$out    = array();
-		foreach ( $groups as $group ) {
-			$keys = array_values( array_filter( (array) ( $group[1] ?? array() ), static fn( $key ) => isset( $tabs[ $key ] ) ) );
-			if ( $keys ) {
-				$out[]  = array(
-					'label' => (string) $group[0],
-					'tabs'  => $keys,
-				);
-				$placed = array_merge( $placed, $keys );
+
+		// Where each tab goes.
+		$where = array();
+		foreach ( $groups as $group_key => $group ) {
+			foreach ( (array) ( $group[1] ?? array() ) as $key ) {
+				if ( is_string( $key ) && isset( $tabs[ $key ] ) && ! isset( $where[ $key ] ) ) {
+					$where[ $key ] = (string) $group_key;
+				}
 			}
 		}
-		$rest = array_values( array_diff( array_keys( $tabs ), $placed ) );
+		foreach ( $tabs as $key => $tab ) {
+			$named = is_array( $tab ) && isset( $tab['group'] ) && is_string( $tab['group'] ) ? $tab['group'] : '';
+			if ( '' !== $named && isset( $groups[ $named ] ) ) {
+				$where[ $key ] = $named;
+			} elseif ( ! isset( $where[ $key ] ) ) {
+				$guess = self::guess_group( (string) $key );
+				if ( '' !== $guess && isset( $groups[ $guess ] ) ) {
+					$where[ $key ] = $guess;
+				}
+			}
+		}
+
+		$out = array();
+		foreach ( $groups as $group_key => $group ) {
+			// Listed tabs in their listed order, then the others of this group in the order they came.
+			$keys = array();
+			foreach ( (array) ( $group[1] ?? array() ) as $key ) {
+				if ( is_string( $key ) && ( $where[ $key ] ?? '' ) === (string) $group_key ) {
+					$keys[] = $key;
+				}
+			}
+			foreach ( array_keys( $tabs ) as $key ) {
+				if ( ( $where[ $key ] ?? '' ) === (string) $group_key && ! in_array( $key, $keys, true ) ) {
+					$keys[] = (string) $key;
+				}
+			}
+			if ( $keys ) {
+				$out[] = array(
+					'label' => (string) ( $group[0] ?? $group_key ),
+					'tabs'  => array_values( array_unique( $keys ) ),
+				);
+			}
+		}
+		$rest = array_values( array_filter( array_map( 'strval', array_keys( $tabs ) ), static fn( $key ) => ! isset( $where[ $key ] ) ) );
 		if ( $rest ) {
 			$out[] = array(
 				'label' => __( 'More', 'aiolos-checkout-for-woocommerce' ),
@@ -405,6 +540,29 @@ final class Admin {
 			);
 		}
 		return $out;
+	}
+
+	/**
+	 * The group a tab from an add-on most likely belongs to, by words in its key.
+	 *
+	 * @param string $key Tab key.
+	 */
+	private static function guess_group( string $key ): string {
+		// The more specific words first: "abandoned_carts" is recovery, not the side cart.
+		$words = array(
+			'recovery' => '/recover|abandon|remind/',
+			'reports'  => '/analytic|report|stat|insight/',
+			'system'   => '/tool|compat|log|debug|status|system|import|export|integration/',
+			'checkout' => '/pickup|shipping|payment|field|address|invoice|delivery|account|thank|checkout|badge|trust|order_?pay|rule/',
+			'sales'    => '/cart|bump|upsell|cross|offer|reward|discount|coupon|gift|loyal/',
+			'setup'    => '/general|design|style|brand|licen/',
+		);
+		foreach ( $words as $group => $pattern ) {
+			if ( preg_match( $pattern, $key ) ) {
+				return $group;
+			}
+		}
+		return '';
 	}
 
 	/**
@@ -433,7 +591,23 @@ final class Admin {
 			'recovery'      => 'dashicons-email-alt',
 			'carts'         => 'dashicons-backup',
 			'analytics'     => 'dashicons-chart-bar',
+			'start'         => 'dashicons-flag',
+			'tools'         => 'dashicons-admin-tools',
+			'compatibility' => 'dashicons-admin-plugins',
+			'pickup'        => 'dashicons-store',
+			'accounts'      => 'dashicons-admin-users',
+			'express'       => 'dashicons-performance',
 		);
+
+		/**
+		 * Filters the Dashicons class of a tab in the navigation.
+		 *
+		 * @since 1.6.0
+		 *
+		 * @param string $icon Dashicons class.
+		 * @param string $tab  Tab key.
+		 */
+		$icons[ $tab ] = (string) apply_filters( 'aiolos_admin_tab_icon', $icons[ $tab ] ?? 'dashicons-admin-generic', $tab );
 		return $icons[ $tab ] ?? 'dashicons-admin-generic';
 	}
 
