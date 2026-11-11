@@ -187,11 +187,18 @@ final class CustomFields {
 	public static function email( $fields, $sent_to_admin = false, $order = null ) {
 		unset( $sent_to_admin );
 		$fields = is_array( $fields ) ? $fields : array();
-		foreach ( self::answers( $order ) as $label => $value ) {
-			$fields[ 'aiolos_' . sanitize_key( $label ) ] = array(
-				'label' => $label,
-				'value' => $value,
-			);
+		if ( ! $order instanceof \WC_Order ) {
+			return $fields;
+		}
+		$answers = self::answers( $order );
+		// Keyed by the field's own key: labels in Greek or Cyrillic all give the same sanitized key.
+		foreach ( self::definitions() as $def ) {
+			if ( isset( $answers[ $def['label'] ] ) && '' !== (string) $order->get_meta( self::META . $def['key'] ) ) {
+				$fields[ 'aiolos_field_' . $def['key'] ] = array(
+					'label' => $def['label'],
+					'value' => $answers[ $def['label'] ],
+				);
+			}
 		}
 		return $fields;
 	}

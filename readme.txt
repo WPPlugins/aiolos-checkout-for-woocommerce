@@ -4,7 +4,7 @@ Tags: checkout, side cart, woocommerce checkout, cart drawer, multi-step checkou
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.6.0
+Stable tag: 1.6.1
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -139,6 +139,13 @@ This plugin connects to aiolosweb.com, the site of its author, to show news abou
 
 == Changelog ==
 
+= 1.6.1 =
+* Fixed: with two or more extra fields whose labels are not in Latin letters (Greek, Cyrillic…), the order emails showed only one answer.
+* Fixed: an address saved in My Account with the separate house number field now has the number in its address line, as at checkout.
+* Fixed: an order placed while the totals are still refreshing (Enter in a field, the keyboard on the button) waits for the refresh, so a slow refresh can no longer put the bought products back in the cart.
+* Fixed: adding to the cart from the product page with the side cart keeps the page's address parameters, so switching a WooCommerce Subscriptions subscription works instead of adding a new one.
+* Fixed: wide tables in the settings scroll inside themselves on phones instead of moving the whole page sideways.
+
 = 1.6.0 =
 * New: addresses follow each country's format (field order, ZIP/State, County, Eircode), with a separate house number field where the number follows the street.
 * New: postcode and phone checks for the EU, UK, US, Canada, Australia and New Zealand, shown as the customer types.
@@ -218,6 +225,9 @@ This plugin connects to aiolosweb.com, the site of its author, to show news abou
 * New: Greek translation.
 
 == Upgrade Notice ==
+
+= 1.6.1 =
+Fixes for extra fields in order emails, the house number in My Account, orders placed during a totals refresh and subscription switching with the side cart.
 
 = 1.6.0 =
 Checkout for every country (address formats, postcode and phone checks), many new options and tools, and wider theme and plugin compatibility. If you use Aiolos Checkout Pro, update it to 1.6.0 too.

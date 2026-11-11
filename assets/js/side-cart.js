@@ -787,6 +787,22 @@
 		return state.allowed;
 	}
 
+	// The page's own submit sends the form to its action address, whose query some plugins read on
+	// adding (WooCommerce Subscriptions' switch-subscription, item and nonce): the request carries it too.
+	function withFormQuery( url, form ) {
+		try {
+			const target = new URL( url, window.location.href );
+			new URL( form.getAttribute( 'action' ) || window.location.href, window.location.href ).searchParams.forEach( ( value, key ) => {
+				if ( 'wc-ajax' !== key && ! target.searchParams.has( key ) ) {
+					target.searchParams.append( key, value );
+				}
+			} );
+			return target.toString();
+		} catch ( err ) {
+			return url;
+		}
+	}
+
 	$( document ).on( 'submit', 'form.cart', function ( e ) {
 		const form = this;
 		// Another script (product add-ons, a required option) stopped the submit: respect it.
@@ -820,7 +836,7 @@
 
 		$.ajax( {
 			type: 'POST',
-			url: endpoint( 'aiolos_sc_add' ),
+			url: withFormQuery( endpoint( 'aiolos_sc_add' ), form ),
 			data,
 			processData: false,
 			contentType: false,

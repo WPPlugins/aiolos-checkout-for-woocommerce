@@ -1090,9 +1090,42 @@
 		stepEl( 'shipping' ).find( '.acw-step-notice' ).remove();
 	} );
 
-	// Before WooCommerce posts the order: billing copied from shipping when they are the same. On
-	// one page, the sections the steps would have checked are checked here.
+	// An order sent while a totals refresh is on its way (Enter in a field, a keyboard press on the
+	// button, a gateway's own button) would be overwritten by that refresh saving the old cart back:
+	// it is sent once the refresh has answered (at most 15 seconds later). A refresh not sent yet
+	// needs no wait: WooCommerce cancels it when the order is sent.
+	let refreshing = 0;
+	$doc.ajaxSend( ( e, xhr, options ) => {
+		if ( options && /[?&]wc-ajax=update_order_review(?:&|$)/.test( String( options.url || '' ) ) ) {
+			refreshing++;
+			xhr.always( () => {
+				refreshing = Math.max( 0, refreshing - 1 );
+			} );
+		}
+	} );
+	let orderWaiting = false;
 	$form.on( 'checkout_place_order', function () {
+		if ( refreshing > 0 ) {
+			if ( ! orderWaiting ) {
+				orderWaiting = true;
+				$( '#place_order' ).attr( 'aria-busy', 'true' );
+				const start = Date.now();
+				const retry = () => {
+					if ( refreshing > 0 && Date.now() - start < 15000 ) {
+						window.setTimeout( retry, 100 );
+						return;
+					}
+					refreshing = 0;
+					orderWaiting = false;
+					$( '#place_order' ).removeAttr( 'aria-busy' );
+					$form.trigger( 'submit' );
+				};
+				window.setTimeout( retry, 100 );
+			}
+			return false;
+		}
+		// Billing copied from shipping when they are the same. On one page, the sections the steps
+		// would have checked are checked here.
 		syncBilling();
 		if ( onePage ) {
 			for ( let i = 0; i < steps.length - 1; i++ ) {

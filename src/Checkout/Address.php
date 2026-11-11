@@ -34,6 +34,45 @@ final class Address {
 		// WooCommerce's address script shows and hides only the fields it has selectors for.
 		add_filter( 'woocommerce_country_locale_field_selectors', array( self::class, 'field_selectors' ) );
 		add_filter( 'woocommerce_checkout_posted_data', array( self::class, 'join_house_number' ), 20 );
+		// My Account > Addresses: the saved address line has the number too.
+		add_filter( 'woocommerce_process_myaccount_field_billing_address_1', array( self::class, 'join_account_address' ) );
+		add_filter( 'woocommerce_process_myaccount_field_shipping_address_1', array( self::class, 'join_account_address' ) );
+	}
+
+	/**
+	 * The street and the number as one address line, in the country's order; the street alone when
+	 * there is no number or it is already in it.
+	 *
+	 * @param string $street  Street.
+	 * @param string $number  House number.
+	 * @param string $country Country code.
+	 */
+	public static function joined( string $street, string $number, string $country ): string {
+		$street = trim( $street );
+		$number = trim( $number );
+		// Already written into the street box (autofill, a customer who typed both there).
+		if ( '' === $number || '' === $street || preg_match( '/(^|\s)' . preg_quote( $number, '/' ) . '(\s|,|$)/u', $street ) ) {
+			return $street;
+		}
+		return in_array( strtoupper( $country ), self::number_first_countries(), true ) ? $number . ' ' . $street : $street . ' ' . $number;
+	}
+
+	/**
+	 * The address line saved from My Account, with the house number typed next to it.
+	 *
+	 * @param mixed $value The address line (sanitized by WooCommerce).
+	 * @return mixed
+	 */
+	public static function join_account_address( $value ) {
+		if ( ! is_string( $value ) || 'off' === self::split_mode() ) {
+			return $value;
+		}
+		$type = 0 === strpos( (string) current_filter(), 'woocommerce_process_myaccount_field_shipping' ) ? 'shipping' : 'billing';
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- WooCommerce checked the form's nonce before this filter.
+		$number  = isset( $_POST[ $type . '_house_number' ] ) && is_string( $_POST[ $type . '_house_number' ] ) ? sanitize_text_field( wp_unslash( $_POST[ $type . '_house_number' ] ) ) : '';
+		$country = isset( $_POST[ $type . '_country' ] ) && is_string( $_POST[ $type . '_country' ] ) ? sanitize_text_field( wp_unslash( $_POST[ $type . '_country' ] ) ) : '';
+		// phpcs:enable
+		return self::joined( $value, $number, $country );
 	}
 
 	/**
@@ -201,12 +240,8 @@ final class Address {
 			if ( '' === $number || '' === $street ) {
 				continue;
 			}
-			// Already written into the street box (autofill, a customer who typed both there).
-			if ( preg_match( '/(^|\s)' . preg_quote( $number, '/' ) . '(\s|,|$)/u', $street ) ) {
-				continue;
-			}
-			$country                      = isset( $data[ $type . '_country' ] ) && is_string( $data[ $type . '_country' ] ) ? strtoupper( $data[ $type . '_country' ] ) : '';
-			$data[ $type . '_address_1' ] = in_array( $country, self::number_first_countries(), true ) ? $number . ' ' . $street : $street . ' ' . $number;
+			$country                      = isset( $data[ $type . '_country' ] ) && is_string( $data[ $type . '_country' ] ) ? $data[ $type . '_country' ] : '';
+			$data[ $type . '_address_1' ] = self::joined( $street, $number, $country );
 		}
 		return $data;
 	}

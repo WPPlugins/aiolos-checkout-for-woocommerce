@@ -1908,9 +1908,6 @@ final class Checkout {
 	}
 
 	/**
-	 * Whether a file is part of the active theme (or its parent).
-
-	/**
 	 * Billing "same as shipping": the shipping address is the billing address. The fields are also
 	 * copied in the browser (so gateways reading the form see them); this is the server's copy.
 	 *

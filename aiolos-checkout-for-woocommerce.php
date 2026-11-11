@@ -3,7 +3,7 @@
  * Plugin Name:       Aiolos Checkout for WooCommerce
  * Plugin URI:        https://aiolosweb.com/aiolos-checkout-pro/
  * Description:       A fast, distraction-free checkout (three steps or one page), a slide-out side cart with a free shipping bar, and a redesigned thank-you page.
- * Version:           1.6.0
+ * Version:           1.6.1
  * Requires at least: 6.4
  * Requires PHP:      7.4
  * Requires Plugins:  woocommerce
@@ -20,7 +20,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'AIOLOS_CHECKOUT_VERSION', '1.6.0' );
+define( 'AIOLOS_CHECKOUT_VERSION', '1.6.1' );
 define( 'AIOLOS_CHECKOUT_FILE', __FILE__ );
 define( 'AIOLOS_CHECKOUT_PATH', plugin_dir_path( __FILE__ ) );
 define( 'AIOLOS_CHECKOUT_URL', plugin_dir_url( __FILE__ ) );

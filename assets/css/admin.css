@@ -283,7 +283,9 @@
 .acw-admin .acw-row img, .acw-admin .acw-row iframe { max-width: 100%; height: auto; }
 @media (max-width: 960px) {
 	.acw-admin__layout, .acw-row, .acw-admin__panel--design { grid-template-columns: minmax(0, 1fr); }
-	.acw-admin .acw-row table { display: block; max-width: 100%; overflow-x: auto; }
+	/* Wide tables (repeaters, lists) scroll inside themselves, never the page; positioned, so hidden
+	   labels and select arrows inside them scroll with them too. */
+	.acw-admin .acw-row table, .acw-admin table.acw-repeater, .acw-admin table.widefat { display: block; position: relative; max-width: 100%; overflow-x: auto; }
 	.acw-admin .wp-picker-container, .acw-admin .wp-picker-holder { max-width: 100%; }
 }
 @media (max-width: 782px) {
