@@ -4,7 +4,7 @@ Tags: checkout, side cart, woocommerce checkout, cart drawer, multi-step checkou
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.6.1
+Stable tag: 1.6.2
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -139,6 +139,10 @@ This plugin connects to aiolosweb.com, the site of its author, to show news abou
 
 == Changelog ==
 
+= 1.6.2 =
+* Fixed: opening the checkout no longer saves the visitor's session (and with it the whole cart) when nothing changed, so a slow page can no longer put back an item removed from the cart meanwhile.
+* Improved: a clearer settings screen: the plugin's own icon in the admin menu and the header, a calmer header with the checkout's state, tidier notices, the health summary above the settings and a narrower navigation on phones.
+
 = 1.6.1 =
 * Fixed: with two or more extra fields whose labels are not in Latin letters (Greek, Cyrillic…), the order emails showed only one answer.
 * Fixed: an address saved in My Account with the separate house number field now has the number in its address line, as at checkout.
@@ -225,6 +229,9 @@ This plugin connects to aiolosweb.com, the site of its author, to show news abou
 * New: Greek translation.
 
 == Upgrade Notice ==
+
+= 1.6.2 =
+No more needless session saves on the checkout page (an item removed from the cart could come back), and a clearer settings screen.
 
 = 1.6.1 =
 Fixes for extra fields in order emails, the house number in My Account, orders placed during a totals refresh and subscription switching with the side cart.

@@ -6,38 +6,49 @@
 	max-width: 1320px; margin-right: 20px; color: var(--acw-a-ink);
 }
 
-/* Header. */
+/* Header: a white bar with the brand mark, the state of the checkout and the actions. */
 .acw-admin__header {
-	display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 16px 0 18px; padding: 18px 22px;
-	border-radius: var(--acw-a-radius); color: #fff;
-	background: radial-gradient(120% 160% at 0% 0%, #3b5bff 0%, #2b4bff 40%, #4c1d95 100%);
-	box-shadow: 0 10px 30px -12px rgba(43, 75, 255, .55);
+	display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 16px 0 20px; padding: 14px 18px;
+	border: 1px solid var(--acw-a-line); border-radius: var(--acw-a-radius); color: var(--acw-a-ink);
+	background: var(--acw-a-card); box-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 8px 24px -16px rgba(15, 23, 42, .18);
 }
-.acw-admin__mark { width: 38px; height: 38px; border-radius: 11px; flex: none; background: rgba(255, 255, 255, .16); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); position: relative; }
-.acw-admin__mark::after { content: ""; position: absolute; inset: 10px; border-radius: 3px; background: #fff; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
-.acw-admin__brand { display: flex; align-items: baseline; gap: 10px; }
-.acw-admin .acw-admin__title { margin: 0; padding: 0; color: #fff; font-size: 21px; font-weight: 700; line-height: 1.2; letter-spacing: -.01em; }
-.acw-admin__version { font-size: 12px; font-weight: 600; color: rgba(255, 255, 255, .85); background: rgba(255, 255, 255, .14); border-radius: 99px; padding: 2px 9px; }
-.acw-admin__status { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; padding: 4px 11px; border-radius: 99px; background: rgba(15, 23, 42, .28); }
-.acw-admin__status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #fbbf24; }
-.acw-admin__status.is-on::before { background: #4ade80; box-shadow: 0 0 0 3px rgba(74, 222, 128, .25); }
+.acw-admin__mark { display: block; width: 40px; height: 40px; flex: none; border-radius: 11px; box-shadow: 0 6px 16px -6px rgba(43, 75, 255, .6); }
+.acw-admin__brand { display: flex; align-items: center; gap: 10px; }
+.acw-admin .acw-admin__title { margin: 0; padding: 0; color: var(--acw-a-ink); font-size: 19px; font-weight: 700; line-height: 1.2; letter-spacing: -.015em; }
+.acw-admin__version { font-size: 11.5px; font-weight: 600; color: var(--acw-a-muted); background: var(--acw-a-soft); border: 1px solid var(--acw-a-line); border-radius: 99px; padding: 1px 8px; }
+.acw-admin__status { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; padding: 4px 11px; border-radius: 99px; background: #fffbeb; }
+.acw-admin__status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #f59e0b; }
+.acw-admin__status.is-on::before { background: #10b981; box-shadow: 0 0 0 3px rgba(16, 185, 129, .2); }
 .acw-admin__actions { margin-left: auto; display: flex; gap: 8px; }
-.acw-admin__btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 9px; font-weight: 600; font-size: 13px; text-decoration: none; color: #fff; background: rgba(255, 255, 255, .14); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); transition: background .15s; }
-.acw-admin__btn .dashicons { font-size: 16px; width: 16px; height: 16px; }
-.acw-admin__btn:hover, .acw-admin__btn:focus { color: #fff; background: rgba(255, 255, 255, .24); }
-.acw-admin__btn--pro { background: #fff; color: var(--acw-a-brand); box-shadow: none; }
-.acw-admin__btn--pro:hover, .acw-admin__btn--pro:focus { background: #eef1ff; color: var(--acw-a-brand); }
+.acw-admin__btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 9px; font-weight: 600; font-size: 13px; line-height: 20px; text-decoration: none; color: var(--acw-a-ink); background: var(--acw-a-card); border: 1px solid #d5dbe5; transition: background .15s, border-color .15s; }
+.acw-admin__btn .dashicons { font-size: 16px; width: 16px; height: 16px; color: var(--acw-a-muted); }
+.acw-admin__btn:hover, .acw-admin__btn:focus { color: var(--acw-a-ink); background: var(--acw-a-soft); border-color: #c1c9d6; }
+.acw-admin__btn:focus { box-shadow: 0 0 0 2px var(--acw-a-brand); outline: 0; }
+.acw-admin__btn--pro { color: #fff; border-color: transparent; background: linear-gradient(135deg, var(--acw-a-brand), var(--acw-a-brand-2)); }
+.acw-admin__btn--pro:hover, .acw-admin__btn--pro:focus { color: #fff; border-color: transparent; background: linear-gradient(135deg, #1f39d6, #6d28d9); }
+
+/* Notices (WordPress moves them under the header): cards like the rest of the screen. */
+.acw-admin > .notice, .acw-admin > div.updated, .acw-admin > div.error { margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--acw-a-line); border-left-width: 4px; border-radius: 10px; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
+.acw-admin > .notice p { margin: .3em 0; }
+.acw-admin > .notice-success, .acw-admin > div.updated { border-left-color: #10b981; }
+.acw-admin > .notice-error, .acw-admin > div.error { border-left-color: #ef4444; }
+.acw-admin > .notice-warning { border-left-color: #f59e0b; }
+.acw-admin > .notice-info { border-left-color: var(--acw-a-brand); }
+.acw-admin > .notice .notice-dismiss { top: 50%; transform: translateY(-50%); }
 
 /* Navigation beside the content. */
 .acw-admin__layout { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 24px; align-items: start; }
-.acw-admin__nav { position: sticky; top: 46px; display: flex; flex-direction: column; gap: 2px; padding: 10px; background: var(--acw-a-card); border: 1px solid var(--acw-a-line); border-radius: var(--acw-a-radius); max-height: calc(100vh - 70px); overflow: auto; }
+.acw-admin__nav { position: sticky; top: 46px; display: flex; flex-direction: column; gap: 1px; padding: 10px; background: var(--acw-a-card); border: 1px solid var(--acw-a-line); border-radius: var(--acw-a-radius); box-shadow: 0 1px 2px rgba(15, 23, 42, .04); max-height: calc(100vh - 70px); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #d5dbe5 transparent; }
+.acw-admin__nav::-webkit-scrollbar { width: 6px; }
+.acw-admin__nav::-webkit-scrollbar-thumb { background: #d5dbe5; border-radius: 99px; }
+.acw-admin__nav::-webkit-scrollbar-track { background: transparent; }
 .acw-admin__group { margin: 12px 10px 4px; font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: #94a3b8; }
 .acw-admin__group:first-child { margin-top: 4px; }
 .acw-admin .acw-admin__link { float: none; display: flex; align-items: center; gap: 10px; margin: 0; padding: 8px 10px; border: 0; border-radius: 9px; background: none; color: #334155; font-size: 13.5px; font-weight: 500; line-height: 1.3; text-decoration: none; transition: background .12s, color .12s; }
 .acw-admin .acw-admin__link .dashicons { font-size: 18px; width: 18px; height: 18px; color: #94a3b8; transition: color .12s; }
 .acw-admin .acw-admin__link:hover { background: var(--acw-a-soft); color: var(--acw-a-ink); }
 .acw-admin .acw-admin__link:focus { box-shadow: 0 0 0 2px var(--acw-a-brand); outline: 0; }
-.acw-admin .acw-admin__link.is-active { background: #eef1ff; color: var(--acw-a-brand); font-weight: 600; }
+.acw-admin .acw-admin__link.is-active { background: #eef1ff; color: var(--acw-a-brand); font-weight: 600; box-shadow: inset 3px 0 0 var(--acw-a-brand); }
 .acw-admin .acw-admin__link.is-active .dashicons { color: var(--acw-a-brand); }
 
 /* Content. */
@@ -47,7 +58,7 @@
 .acw-card { background: var(--acw-a-card); border: 1px solid var(--acw-a-line); border-radius: var(--acw-a-radius); box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
 .acw-admin__panel.acw-card { padding: 8px 24px 20px; }
 .acw-admin__section { margin: 0 0 18px; overflow: hidden; }
-.acw-card__head { padding: 18px 24px 14px; border-bottom: 1px solid var(--acw-a-line); background: linear-gradient(#fff, #fcfdff); }
+.acw-card__head { padding: 16px 24px 14px; border-bottom: 1px solid #eef1f5; background: var(--acw-a-card); }
 .acw-card__head h3 { margin: 0; font-size: 15px; font-weight: 700; color: var(--acw-a-ink); }
 .acw-card__head .description { margin: 6px 0 0; color: var(--acw-a-muted); max-width: 760px; }
 .acw-rows { padding: 4px 24px; }
@@ -163,9 +174,12 @@
 .acw-pro-feature__note { font-size: 12px; }
 
 /* Status in the header: a link to "Start here". */
-.acw-admin .acw-admin__status { color: #fff; text-decoration: none; }
-.acw-admin .acw-admin__status:hover, .acw-admin .acw-admin__status:focus { color: #fff; background: rgba(15, 23, 42, .4); box-shadow: none; }
-.acw-admin__status.is-test::before { background: #60a5fa; box-shadow: 0 0 0 3px rgba(96, 165, 250, .25); }
+.acw-admin .acw-admin__status { color: #92400e; text-decoration: none; transition: filter .15s; }
+.acw-admin .acw-admin__status.is-on { color: #065f46; background: #ecfdf5; }
+.acw-admin .acw-admin__status.is-test { color: #1e3a8a; background: #eef1ff; }
+.acw-admin .acw-admin__status:hover { filter: brightness(.96); }
+.acw-admin .acw-admin__status:focus { box-shadow: 0 0 0 2px var(--acw-a-brand); outline: 0; }
+.acw-admin__status.is-test::before { background: #3b82f6; box-shadow: 0 0 0 3px rgba(59, 130, 246, .2); }
 
 /* Settings search, at the top of the navigation. */
 .acw-search { position: relative; margin: 2px 0 6px; }
@@ -259,7 +273,16 @@
 .acw-health__item .acw-pill { justify-content: center; margin-top: 1px; }
 .acw-health__body p { margin: 4px 0 6px; color: #334155; max-width: 760px; }
 .acw-health__item.is-ok .acw-health__body p { color: var(--acw-a-muted); }
-.acw-health-summary { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 18px; padding: 10px 14px; border-radius: 10px; background: #fffbeb; color: #92400e; font-weight: 600; }
+.acw-health-summary { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 16px; padding: 10px 14px; border: 1px solid #fde68a; border-radius: 10px; background: #fffbeb; color: #92400e; font-weight: 600; }
+.acw-health-summary a { margin-inline-start: auto; color: #92400e; }
+
+/* Plugins the checkout adjusts to (General tab). */
+.acw-detected-plugins { margin: 18px 0 0; overflow: hidden; }
+.acw-detected-plugins__list { margin: 0; padding: 4px 24px 10px; list-style: none; }
+.acw-detected-plugins__list li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; margin: 0; padding: 12px 0; border-top: 1px solid #f1f5f9; }
+.acw-detected-plugins__list li:first-child { border-top: 0; }
+.acw-detected-plugins__list .dashicons { color: #10b981; margin-top: 1px; }
+.acw-detected-plugins__list p { margin: 2px 0 0; color: var(--acw-a-muted); max-width: 760px; }
 .acw-health-summary .dashicons { color: #f59e0b; }
 .acw-admin__count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: auto; padding: 0 5px; border-radius: 99px; font-size: 11px; font-weight: 700; color: #fff; background: #d97706; box-sizing: border-box; }
 
@@ -294,4 +317,14 @@
 	.acw-rows { padding-left: 16px; padding-right: 16px; }
 	.acw-card__head { padding-left: 16px; padding-right: 16px; }
 	.acw-admin__actions { flex-wrap: wrap; }
+}
+.acw-detected-plugins .acw-card__head:last-child { border-bottom: 0; }
+
+/* Narrow screens: the navigation wraps, each group on a line of its own under its label. */
+@media (max-width: 960px) {
+	.acw-admin__nav { gap: 2px 4px; }
+	.acw-admin__group { flex: 1 1 100%; margin: 10px 6px 2px; }
+	.acw-admin__group:first-of-type { margin-top: 6px; }
+	.acw-admin .acw-admin__link { padding: 6px 10px; }
+	.acw-admin .acw-admin__link.is-active { box-shadow: inset 0 0 0 1px #c7d0ff; }
 }

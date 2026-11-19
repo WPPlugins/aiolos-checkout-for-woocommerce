@@ -101,7 +101,14 @@ final class Shipping {
 			$chosen[ $index ] = $free;
 			$changed          = true;
 		}
-		WC()->session->set( self::SEEN, $seen );
+		// Only the packages that offer free shipping are remembered, and only when that changed: a page
+		// view that changes nothing must not write the session (a write saves the whole session row,
+		// cart included, and could put back a cart another request had just changed).
+		$seen   = array_filter( $seen );
+		$stored = array_filter( (array) WC()->session->get( self::SEEN, array() ) );
+		if ( $seen != $stored ) { // phpcs:ignore Universal.Operators.StrictComparisons -- same keys and flags, in any order.
+			WC()->session->set( self::SEEN, $seen ? $seen : null );
+		}
 		if ( $changed ) {
 			WC()->session->set( 'chosen_shipping_methods', $chosen );
 			self::$running = true;

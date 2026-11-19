@@ -96,20 +96,19 @@ final class Conflicts {
 			return;
 		}
 		$found = self::detected();
-		echo '<div class="acw-detected-plugins">';
-		echo '<h2>' . esc_html__( 'Other plugins on this site', 'aiolos-checkout-for-woocommerce' ) . '</h2>';
+		echo '<section class="acw-detected-plugins acw-card">';
+		echo '<header class="acw-card__head"><h3>' . esc_html__( 'Other plugins on this site', 'aiolos-checkout-for-woocommerce' ) . '</h3>';
 		if ( ! $found ) {
 			echo '<p class="description">' . esc_html__( 'None of the plugins that need special handling were found. Shipping, payment and pickup-point plugins work through WooCommerce\'s own checkout hooks, which this checkout keeps.', 'aiolos-checkout-for-woocommerce' ) . '</p>';
-			echo '</div>';
+			echo '</header></section>';
 			return;
 		}
-		echo '<table class="widefat striped" style="max-width:900px"><thead><tr><th scope="col">' . esc_html__( 'Plugin', 'aiolos-checkout-for-woocommerce' ) . '</th><th scope="col">' . esc_html__( 'Status', 'aiolos-checkout-for-woocommerce' ) . '</th></tr></thead><tbody>';
+		echo '<p class="description">' . esc_html__( 'Shipping, payment and pickup-point plugins need no entry here: they work through WooCommerce\'s own checkout hooks, which this checkout keeps.', 'aiolos-checkout-for-woocommerce' ) . '</p></header>';
+		echo '<ul class="acw-detected-plugins__list">';
 		foreach ( $found as $row ) {
-			echo '<tr><td><strong>' . esc_html( $row['name'] ) . '</strong></td><td>' . esc_html( isset( $row['note'] ) && is_string( $row['note'] ) ? $row['note'] : '' ) . '</td></tr>';
+			echo '<li><span class="dashicons dashicons-yes-alt" aria-hidden="true"></span><div><strong>' . esc_html( $row['name'] ) . '</strong><p>' . esc_html( isset( $row['note'] ) && is_string( $row['note'] ) ? $row['note'] : '' ) . '</p></div></li>';
 		}
-		echo '</tbody></table>';
-		echo '<p class="description">' . esc_html__( 'Shipping, payment and pickup-point plugins need no entry here: they work through WooCommerce\'s own checkout hooks, which this checkout keeps.', 'aiolos-checkout-for-woocommerce' ) . '</p>';
-		echo '</div>';
+		echo '</ul></section>';
 	}
 
 	/**

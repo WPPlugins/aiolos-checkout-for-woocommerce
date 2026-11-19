@@ -71,9 +71,24 @@ final class Admin {
 			self::CAPABILITY,
 			self::PAGE,
 			array( self::class, 'render' ),
-			'data:image/svg+xml;base64,' . base64_encode( '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#a7aaad" d="M6 7h12l-1 13H7L6 7Zm3 0V6a3 3 0 0 1 6 0v1h-2V6a1 1 0 0 0-2 0v1H9Z"/></svg>' ), // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
+			'data:image/svg+xml;base64,' . base64_encode( self::menu_icon() ), // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
 			56
 		);
+	}
+
+	/**
+	 * The menu icon: the brand's bag with the check cut out, in one colour, so WordPress paints it
+	 * in the admin colour scheme (grey, white on hover, the scheme's accent when current).
+	 */
+	public static function menu_icon(): string {
+		return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path fill="#a7aaad" fill-rule="evenodd" d="M6.3 6.6V5.5a3.7 3.7 0 0 1 7.4 0v1.1h-1.7V5.5a2 2 0 0 0-4 0v1.1H6.3ZM3 7.4h14l-1 10.1a1.8 1.8 0 0 1-1.8 1.6H5.8A1.8 1.8 0 0 1 4 17.5L3 7.4Zm3.4 5.1 1.3-1.3 1.6 1.6 3.3-3.3 1.3 1.3-4.6 4.6-2.9-2.9Z"/></svg>';
+	}
+
+	/**
+	 * The brand mark in the screen's header: a white bag with a check on the brand gradient.
+	 */
+	private static function mark(): string {
+		return '<svg class="acw-admin__mark" viewBox="0 0 40 40" aria-hidden="true" focusable="false"><defs><linearGradient id="acw-mark-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b5bff"/><stop offset="1" stop-color="#4c1d95"/></linearGradient></defs><rect width="40" height="40" rx="11" fill="url(#acw-mark-bg)"/><path d="M15.6 14.6v-2.1a4.4 4.4 0 0 1 8.8 0v2.1" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><path d="M10.6 15.2h18.8l-1.35 13.1a2 2 0 0 1-2 1.8H13.95a2 2 0 0 1-2-1.8Z" fill="#fff"/><path d="m16 22.4 2.8 2.8 5.4-5.4" fill="none" stroke="#2b4bff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 	}
 
 	/**
@@ -234,7 +249,7 @@ final class Admin {
 		?>
 		<div class="wrap acw-admin">
 			<header class="acw-admin__header">
-				<span class="acw-admin__mark" aria-hidden="true"></span>
+				<?php echo self::mark(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- a fixed SVG. ?>
 				<div class="acw-admin__brand">
 					<h1 class="acw-admin__title"><?php echo esc_html( defined( 'ACWP_VERSION' ) ? __( 'Aiolos Checkout Pro', 'aiolos-checkout-for-woocommerce' ) : __( 'Aiolos Checkout', 'aiolos-checkout-for-woocommerce' ) ); ?></h1>
 					<span class="acw-admin__version"><?php echo esc_html( 'v' . ( defined( 'ACWP_VERSION' ) ? ACWP_VERSION : AIOLOS_CHECKOUT_VERSION ) ); ?></span>
@@ -285,6 +300,12 @@ final class Admin {
 						<span class="dashicons <?php echo esc_attr( self::icon( $current ) ); ?>" aria-hidden="true"></span>
 						<h2><?php echo esc_html( (string) ( $tabs[ $current ]['label'] ?? '' ) ); ?></h2>
 					</div>
+					<?php
+					if ( 'general' === $current ) {
+						// What can get in the checkout's way, before the settings.
+						\AiolosCheckout\Tools\Health::render( true );
+					}
+					?>
 					<?php if ( ! empty( $tabs[ $current ]['callback'] ) && is_callable( $tabs[ $current ]['callback'] ) ) : ?>
 						<div class="acw-admin__panel acw-card"><?php call_user_func( $tabs[ $current ]['callback'] ); ?></div>
 					<?php elseif ( isset( $schema[ $current ] ) ) : ?>
@@ -338,7 +359,6 @@ final class Admin {
 						ToolsTab::render();
 					}
 					if ( 'general' === $current ) {
-						\AiolosCheckout\Tools\Health::render( true );
 						/**
 						 * Fires under the General tab's settings (the compatibility list prints here).
 						 *

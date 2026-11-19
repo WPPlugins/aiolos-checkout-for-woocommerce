@@ -277,10 +277,8 @@ final class Onboarding {
 			return;
 		}
 		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- navigation only.
-		$tab = isset( $_GET['tab'] ) && is_string( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : '';
-		// "Start here" says the same at the top.
-		if ( $screen && 'toplevel_page_' . Admin::PAGE === $screen->id && self::TAB === $tab ) {
+		// On the plugin's own screen the header says the same (its status links to "Start here").
+		if ( $screen && 'toplevel_page_' . Admin::PAGE === $screen->id ) {
 			return;
 		}
 		$state = self::state();
