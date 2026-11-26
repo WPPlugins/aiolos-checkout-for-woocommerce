@@ -11,6 +11,7 @@
  * @var bool        $cart_errors Whether the cart has errors (out of stock…).
  * @var string      $mode        shipping or billing (which address the Details step asks for).
  * @var array       $steps       key => label.
+ * @var string      $notices     What woocommerce_before_checkout_form_cart_notices printed (HTML).
  */
 
 use AiolosCheckout\Checkout\Checkout;
@@ -125,6 +126,10 @@ $aiolos_title = '' !== trim( wp_strip_all_tags( (string) $aiolos_title ) ) ? wp_
 		</aside>
 
 		<div class="acw-primary woocommerce">
+			<?php
+			// Printed by WooCommerce's notice functions and other plugins' hooks, already escaped there.
+			echo $notices ?? ''; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			?>
 			<?php if ( $cart_errors ) : ?>
 				<?php wc_print_notices(); ?>
 				<p><a class="acw-button" href="<?php echo esc_url( add_query_arg( 'aiolos-cart', '1', wc_get_cart_url() ) ); ?>"><?php esc_html_e( 'Return to cart', 'aiolos-checkout-for-woocommerce' ); ?></a></p>

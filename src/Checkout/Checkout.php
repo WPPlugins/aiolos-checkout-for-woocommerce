@@ -809,8 +809,12 @@ final class Checkout {
 		remove_action( 'woocommerce_before_checkout_form', 'woocommerce_checkout_coupon_form', 10 );
 		remove_action( 'woocommerce_checkout_order_review', 'woocommerce_order_review', 10 );
 
-		// As WC_Shortcode_Checkout::checkout().
+		// As WC_Shortcode_Checkout::checkout(). What this action prints (WooCommerce 11.3 prints the
+		// notices so far on it) goes inside the page, where the notices go: printed here, it would
+		// come before <!DOCTYPE html> and the browser would draw the checkout in quirks mode.
+		ob_start();
 		do_action( 'woocommerce_before_checkout_form_cart_notices' ); // phpcs:ignore WooCommerce.Commenting.CommentHooks.MissingHookComment
+		$early = (string) ob_get_clean();
 		do_action( 'woocommerce_check_cart_items' ); // phpcs:ignore WooCommerce.Commenting.CommentHooks.MissingHookComment
 		WC()->cart->calculate_totals();
 		$checkout    = WC()->checkout();
@@ -823,6 +827,7 @@ final class Checkout {
 				'cart_errors' => $cart_errors,
 				'mode'        => self::address_mode(),
 				'steps'       => self::steps(),
+				'notices'     => $early,
 			)
 		);
 		exit;

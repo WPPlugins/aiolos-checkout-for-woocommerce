@@ -225,7 +225,7 @@
 			if ( ( 'radio' === this.type || 'checkbox' === this.type ) && ! this.checked ) {
 				return;
 			}
-			const values = $.isArray( $( this ).val() ) ? $( this ).val() : [ $( this ).val() ];
+			const values = Array.isArray( $( this ).val() ) ? $( this ).val() : [ $( this ).val() ];
 			const key = this.name + '=' + values.join( ',' );
 			if ( added.has( key ) || ( added.has( this.name ) && ! /\[\]$/.test( this.name ) && 'checkbox' !== this.type ) ) {
 				return;

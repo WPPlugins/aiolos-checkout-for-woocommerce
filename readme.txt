@@ -2,9 +2,9 @@
 Contributors: aiolosweb
 Tags: checkout, side cart, woocommerce checkout, cart drawer, multi-step checkout
 Requires at least: 6.4
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.6.2
+Stable tag: 1.6.3
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -139,6 +139,12 @@ This plugin connects to aiolosweb.com, the site of its author, to show news abou
 
 == Changelog ==
 
+= 1.6.3 =
+* Tested with WordPress 7.2 and WooCommerce 11.3.
+* Fixed: with WooCommerce 11.3 the checkout page started with the notices box before <!DOCTYPE html>, so browsers drew it in quirks mode; the notices are now printed inside the page, where they belong.
+* Fixed: a request that changed nothing no longer saves the visitor's session. Some plugins (payment plugins, for example) mark the session as changed on every totals calculation without changing it; such a request, when it ended after another one, wrote back the older session: an item removed from the cart came back, or a notice was lost. The filter aiolos_session_guard turns this off.
+* Ready for jQuery 4: no more deprecated jQuery calls ($.isArray, boolean attributes set with .attr()).
+
 = 1.6.2 =
 * Fixed: opening the checkout no longer saves the visitor's session (and with it the whole cart) when nothing changed, so a slow page can no longer put back an item removed from the cart meanwhile.
 * Improved: a clearer settings screen: the plugin's own icon in the admin menu and the header, a calmer header with the checkout's state, tidier notices, the health summary above the settings and a narrower navigation on phones.
@@ -229,6 +235,9 @@ This plugin connects to aiolosweb.com, the site of its author, to show news abou
 * New: Greek translation.
 
 == Upgrade Notice ==
+
+= 1.6.3 =
+WordPress 7.2 and WooCommerce 11.3: the checkout is no longer drawn in quirks mode, and requests that change nothing no longer save the session.
 
 = 1.6.2 =
 No more needless session saves on the checkout page (an item removed from the cart could come back), and a clearer settings screen.

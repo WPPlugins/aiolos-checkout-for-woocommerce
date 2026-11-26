@@ -470,7 +470,7 @@
 			if ( $row.data( 'acwReady' ) || '' !== String( $row.find( 'input' ).val() || '' ) ) {
 				return;
 			}
-			$row.data( 'acwReady', true ).attr( 'hidden', true );
+			$row.data( 'acwReady', true ).prop( 'hidden', true );
 			const label = $row.find( 'label' ).first().clone().children().remove().end().text().trim();
 			$( '<button type="button" class="acw-link acw-reveal acw-address-2-toggle"></button>' )
 				.text( '+ ' + label )
@@ -1000,7 +1000,7 @@
 	$form.on( 'click', '[data-acw-reveal]', function () {
 		const $target = $( '#' + $( this ).data( 'acwReveal' ) );
 		$target.removeAttr( 'hidden' ).find( 'input, textarea, select' ).first().trigger( 'focus' );
-		$( this ).attr( 'aria-expanded', 'true' ).attr( 'hidden', true );
+		$( this ).attr( 'aria-expanded', 'true' ).prop( 'hidden', true );
 	} );
 
 	// Enter in a field moves to the next step instead of placing the order early.
